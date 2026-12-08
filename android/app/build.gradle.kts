@@ -21,8 +21,8 @@ android {
         applicationId = "com.tabby.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 6
-        versionName = "0.1.5"
+        versionCode = 7
+        versionName = "0.1.6"
         // The relay is public by design: it only ever sees encrypted data.
         buildConfigField("String", "RELAY_URL", "\"${local.getProperty("tabby.relayUrl", "https://tabby-sync.saurabhgmatprep.workers.dev")}\"")
         // Optional Google sign-in: set tabby.googleWebClientId in local.properties (see docs/GOOGLE_SIGN_IN.md).
@@ -65,6 +65,9 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.core:core-splashscreen:1.0.1")
     implementation("androidx.biometric:biometric:1.4.0")
+    implementation("androidx.camera:camera-camera2:1.7.0")
+    implementation("androidx.camera:camera-lifecycle:1.7.0")
+    implementation("androidx.camera:camera-view:1.7.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
     implementation("androidx.navigation:navigation-compose:2.10.2")

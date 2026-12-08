@@ -76,7 +76,7 @@ fun GroupsScreen(vm: AppViewModel, nav: NavController) {
         itemsIndexed(gs, key = { _, g -> g.id }) { i, g ->
             if (i == 0) FeatureCard(g) { nav.navigate(Routes.group(g.id)) } else GroupCard(g, i) { nav.navigate(Routes.group(g.id)) }
         }
-        item { DashedPill("Got an invite? Paste a link or open it from the chat") { nav.navigate(Routes.join()) } }
+        item { DashedPill("Got an invite? Scan its QR or paste the link") { nav.navigate(Routes.join()) } }
     }
 
     if (creating) CreateGroupDialog(onDismiss = { creating = false }) { name ->

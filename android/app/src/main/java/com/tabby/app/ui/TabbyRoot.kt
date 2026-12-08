@@ -124,7 +124,7 @@ fun TabbyRoot(pendingLink: String?, consumedLink: () -> Unit, locked: Boolean = 
                     BottomBar(nav, route)
                 }
                 if (locked) LockScreen(onUnlock)
-                else LockSuggestion(vm, profile)
+                else { AskCamera(); LockSuggestion(vm, profile) }
             }
         }
     }

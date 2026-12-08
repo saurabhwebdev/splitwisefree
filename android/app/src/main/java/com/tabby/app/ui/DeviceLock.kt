@@ -91,3 +91,15 @@ fun LockSuggestion(vm: AppViewModel, p: com.tabby.app.data.Profile) {
 
 /** Remembers for this run of the app that the suggestion was already shown. */
 private object SuggestionSeen { var done = false }
+
+/** Asks for the camera (for scanning invites) each time the app opens, until it is allowed. */
+@Composable
+fun AskCamera() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {}
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (!CameraAsked.done && !com.tabby.app.ui.screens.cameraAllowed(ctx)) { CameraAsked.done = true; ask.launch(android.Manifest.permission.CAMERA) }
+    }
+}
+
+private object CameraAsked { var done = false }

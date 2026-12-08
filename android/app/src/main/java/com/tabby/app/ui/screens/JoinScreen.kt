@@ -56,7 +56,7 @@ fun JoinScreen(vm: AppViewModel, nav: NavController, link: String) {
     Column(Modifier.fillMaxSize().imePadding().navigationBarsPadding()) {
         TopBar("Join a group", onBack = { if (!nav.popBackStack()) nav.navigate(Routes.HOME) })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            if (invite == null) Scanner()
+            if (invite == null) Scanner { found -> h.confirm(); text = found }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(if (invite == null) "Or paste an invite link" else "Invite link", style = MaterialTheme.typography.labelMedium, color = c.ink2)
                 Field(text, { text = it }, placeholder = "Paste the invite message or link",
@@ -103,22 +103,98 @@ fun JoinScreen(vm: AppViewModel, nav: NavController, link: String) {
     }
 }
 
-/** The design's scanner frame. Scanning happens in the phone's own camera app, which opens Tabby on the invite. */
+/** Live camera scanner. Stops at the first Tabby invite it sees. */
 @Composable
-private fun Scanner() {
-    val brand = Tabby.c.brand
-    Box(Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(32.dp)).background(Color(0xFF2A2826)), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(160.dp).offset(y = (-14).dp)) {
-            val s = size.width; val w = 4.dp.toPx(); val arm = 34.dp.toPx(); val r = 14.dp.toPx()
-            val st = Stroke(w, cap = StrokeCap.Round)
-            listOf(Offset(0f, 0f), Offset(s - arm, 0f), Offset(0f, s - arm), Offset(s - arm, s - arm)).forEach { o ->
-                clipRect(o.x, o.y, o.x + arm, o.y + arm) {
-                    drawRoundRect(brand, Offset(w / 2, w / 2), Size(s - w, s - w), CornerRadius(r), style = st)
+private fun Scanner(onInvite: (String) -> Unit) {
+    val c = Tabby.c
+    val ctx = LocalContext.current
+    var allowed by remember { mutableStateOf(cameraAllowed(ctx)) }
+    var askedOnce by rememberSaveable { mutableStateOf(false) }
+    val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {
+        allowed = it; askedOnce = true
+    }
+    Box(Modifier.fillMaxWidth().height(300.dp).clip(RoundedCornerShape(32.dp)).background(Color(0xFF2A2826)), contentAlignment = Alignment.Center) {
+        if (allowed) CameraPreview(Modifier.fillMaxSize(), onInvite)
+        ScanFrame(Tabby.c.brand)
+        if (allowed) Text("Point at a Tabby QR code", Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp, start = 20.dp, end = 20.dp),
+            color = Color.White, fontSize = 14.sp, textAlign = TextAlign.Center, fontFamily = MaterialTheme.typography.bodyMedium.fontFamily)
+        else Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp, start = 20.dp, end = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("Tabby needs the camera to scan invites", color = Color.White, fontSize = 14.sp, textAlign = TextAlign.Center,
+                fontFamily = MaterialTheme.typography.bodyMedium.fontFamily)
+            Spacer(Modifier.height(10.dp))
+            val act = ctx as? android.app.Activity
+            val blocked = askedOnce && act != null && !act.shouldShowRequestPermissionRationale(android.Manifest.permission.CAMERA)
+            Text(if (blocked) "Open settings" else "Allow camera", Modifier.clip(CircleShape).background(c.brand).pressable {
+                if (blocked) ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.fromParts("package", ctx.packageName, null)))
+                else ask.launch(android.Manifest.permission.CAMERA)
+            }.padding(horizontal = 18.dp, vertical = 10.dp), color = c.onBrand, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                fontFamily = MaterialTheme.typography.labelLarge.fontFamily)
+        }
+    }
+    // Coming back from settings with the camera now allowed.
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) allowed = cameraAllowed(ctx) }
+        owner.lifecycle.addObserver(obs); onDispose { owner.lifecycle.removeObserver(obs) }
+    }
+}
+
+fun cameraAllowed(ctx: Context) =
+    androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+@Composable
+private fun CameraPreview(modifier: Modifier, onInvite: (String) -> Unit) {
+    val ctx = LocalContext.current
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val latest by rememberUpdatedState(onInvite)
+    val view = remember { androidx.camera.view.PreviewView(ctx).apply { scaleType = androidx.camera.view.PreviewView.ScaleType.FILL_CENTER } }
+    DisposableEffect(owner) {
+        val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
+        val future = androidx.camera.lifecycle.ProcessCameraProvider.getInstance(ctx)
+        var done = false
+        future.addListener({
+            val provider = future.get()
+            val preview = androidx.camera.core.Preview.Builder().build().also { it.surfaceProvider = view.surfaceProvider }
+            val analysis = androidx.camera.core.ImageAnalysis.Builder()
+                .setBackpressureStrategy(androidx.camera.core.ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
+            analysis.setAnalyzer(worker) { img ->
+                img.use {
+                    if (done) return@use
+                    val plane = it.planes[0]; val w = it.width; val h = it.height
+                    val buf = plane.buffer; val stride = plane.rowStride
+                    val luma = ByteArray(w * h)
+                    for (row in 0 until h) { buf.position(row * stride); buf.get(luma, row * w, w) }
+                    val text = com.tabby.app.core.QrReader.read(luma, w, h)
+                    if (text != null && Invite.find(text) != null) {
+                        done = true
+                        androidx.core.content.ContextCompat.getMainExecutor(ctx).execute { latest(text) }
+                    }
                 }
             }
-            drawLine(brand, Offset(18.dp.toPx(), s / 2), Offset(s - 18.dp.toPx(), s / 2), 3.dp.toPx(), StrokeCap.Round)
+            runCatching {
+                provider.unbindAll()
+                provider.bindToLifecycle(owner, androidx.camera.core.CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+            }
+        }, androidx.core.content.ContextCompat.getMainExecutor(ctx))
+        onDispose {
+            done = true
+            runCatching { future.get().unbindAll() }
+            worker.shutdown()
         }
-        Text("Scan a Tabby QR with your phone's camera app", Modifier.align(Alignment.BottomCenter).padding(bottom = 20.dp, start = 20.dp, end = 20.dp),
-            color = Color.White, fontSize = 14.sp, textAlign = TextAlign.Center, fontFamily = MaterialTheme.typography.bodyMedium.fontFamily)
+    }
+    androidx.compose.ui.viewinterop.AndroidView({ view }, modifier)
+}
+
+@Composable
+private fun ScanFrame(brand: Color) {
+    Canvas(Modifier.size(180.dp).offset(y = (-14).dp)) {
+        val s = size.width; val w = 4.dp.toPx(); val arm = 34.dp.toPx(); val r = 14.dp.toPx()
+        val st = Stroke(w, cap = StrokeCap.Round)
+        listOf(Offset(0f, 0f), Offset(s - arm, 0f), Offset(0f, s - arm), Offset(s - arm, s - arm)).forEach { o ->
+            clipRect(o.x, o.y, o.x + arm, o.y + arm) {
+                drawRoundRect(brand, Offset(w / 2, w / 2), Size(s - w, s - w), CornerRadius(r), style = st)
+            }
+        }
     }
 }
