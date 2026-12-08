@@ -65,3 +65,15 @@ New channels are added by writing one adapter and registering it. Each member ch
 
 ### Notification events
 Expense added, edited or deleted; someone settled up with you; you were added to a group; weekly balance reminder (opt-in).
+
+## Settling up with UPI (free)
+
+Tabby never holds or moves money. It hands the payment to the user's own UPI app, so there is no gateway, no fee and no licence.
+
+- Each person saves their UPI ID in Tabby (Profile). It syncs to the group like any other member detail.
+- **Pay with UPI** fires an Android `ACTION_VIEW` intent with a `upi://pay?pa=<payee UPI ID>&pn=<name>&am=<amount>&cu=INR&tn=Tabby: <group>` link. Android shows the chooser, so BHIM, GPay, PhonePe, Paytm or any bank app can pay.
+- **Fallback:** show the payee's UPI QR (the same `upi://pay` link encoded as a QR) to scan from any app, or copy the UPI ID.
+- **Confirmation:** the intent result (`Status=SUCCESS`, `txnRef`) is treated only as a hint, because apps return it inconsistently. The payer taps "Mark as paid" (optionally adding the UTR), and the payee gets a notification to confirm "Received". The balance updates once it is confirmed.
+- **Limits to know:** some UPI apps limit or warn on P2P intent payments, and NPCI rules keep changing. Keep the QR and copy-ID fallbacks visible.
+- **Why not a gateway:** a payment gateway collects money for a merchant. It needs KYC as a business, usually charges about 2% and cannot simply move money between friends, so it does not fit a free P2P app.
+- **Later, optional:** auto-detect a payment from the bank SMS or UPI app notification, as an opt-in. Google Play restricts SMS access, so this needs a policy check first.

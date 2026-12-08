@@ -44,3 +44,6 @@ node_modules/
 # Cloudflare Worker local secrets
 .dev.vars
 .wrangler/
+
+# Design canvas working copy
+.design/
