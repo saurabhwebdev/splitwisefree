@@ -1,5 +1,6 @@
 import { dispatch, type Channel, type Recipient } from "./notify";
 import type { GroupRoom } from "./room";
+import { logoPng } from "./logo";
 
 export type RoomApi = Pick<GroupRoom, "authorize" | "takeQuota" | "append" | "list">;
 export interface Deps { room(gid: string): RoomApi; channels(): Channel[] }
@@ -19,6 +20,8 @@ async function sha256(s: string) {
 export async function handle(req: Request, deps: Deps): Promise<Response> {
   const url = new URL(req.url);
   if (url.pathname === "/health") return json({ ok: true, app: "tabby" });
+  if (url.pathname === "/logo.png")
+    return new Response(logoPng(), { headers: { "content-type": "image/png", "cache-control": "public, max-age=604800, immutable" } });
 
   const m = url.pathname.match(/^\/v1\/groups\/([^/]+)\/(events|notify)$/);
   if (!m) return err(404, "not found");

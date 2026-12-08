@@ -30,6 +30,16 @@ describe("api", () => {
     expect(r.status).toBe(200);
   });
 
+  it("serves the cat logo as a cacheable PNG for emails", async () => {
+    const { call } = setup();
+    const r = await call("GET", "/logo.png");
+    expect(r.status).toBe(200);
+    expect(r.headers.get("content-type")).toBe("image/png");
+    expect(r.headers.get("cache-control")).toContain("max-age");
+    const b = new Uint8Array(await r.arrayBuffer());
+    expect([...b.slice(1, 4)].map((x) => String.fromCharCode(x)).join("")).toBe("PNG");
+  });
+
   it("stores events and returns them after a cursor", async () => {
     const { call } = setup();
     const put = await call("POST", `/v1/groups/${GID}/events`, { events: [{ id: "e1", data: "c1" }, { id: "e2", data: "c2" }] });

@@ -12,7 +12,8 @@
     "SMTP_HOST": "smtp.gmail.com",
     "SMTP_PORT": "465",
     "EMAIL_FROM_NAME": "Tabby",
-    "NOTIFY_DAILY_QUOTA": "100"
+    "NOTIFY_DAILY_QUOTA": "100",
+    "LOGO_URL": "https://tabby-sync.saurabhgmatprep.workers.dev/logo.png"
   }
   // Secrets (never in this file): SMTP_USER, SMTP_PASSWORD
   //   npx wrangler secret put SMTP_USER

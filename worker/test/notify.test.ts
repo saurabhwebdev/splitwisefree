@@ -66,6 +66,14 @@ describe("email channel", () => {
     expect(mail.html).toContain("Tabby");
   });
 
+  it("shows the cat logo as a hosted PNG image, not an empty box", async () => {
+    const calls: Parameters<Mailer>[] = [];
+    const ch = emailChannel({ ...env, LOGO_URL: "https://relay.test/logo.png" }, async (...a) => { calls.push(a); });
+    await ch.send({ channel: "email", address: "asha@example.com" }, { title: "Hi", body: "x" });
+    expect(calls[0][1].html).toContain('<img src="https://relay.test/logo.png"');
+    expect(calls[0][1].html).toContain('alt="Tabby"');
+  });
+
   it("escapes html in the notification text", async () => {
     const calls: Parameters<Mailer>[] = [];
     const ch = emailChannel(env, async (...a) => { calls.push(a); });
