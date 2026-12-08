@@ -28,5 +28,5 @@ class MainActivity : ComponentActivity() {
         pendingLink = intent.linkOrNull()
     }
 
-    private fun Intent.linkOrNull() = data?.takeIf { it.scheme == "tabby" }?.toString()
+    private fun Intent.linkOrNull() = data?.toString()?.takeIf { com.tabby.app.sync.Invite.parse(it) != null }
 }

@@ -42,23 +42,23 @@ fun JoinScreen(vm: AppViewModel, nav: NavController, link: String) {
     val groups by vm.groups.collectAsStateWithLifecycle()
     var text by rememberSaveable { mutableStateOf(link) }
     var name by rememberSaveable { mutableStateOf(profile.name) }
-    val invite = Invite.parse(text.trim())
+    val invite = Invite.find(text)
     val already = invite != null && groups.orEmpty().any { it.id == invite.groupId }
 
     Column(Modifier.fillMaxSize().imePadding()) {
         TopBar("Join a group", onBack = { if (!nav.popBackStack()) nav.navigate(Routes.HOME) })
-        Column(Modifier.weight(1f).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.weight(1f).fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
             CatMark(Modifier.size(72.dp))
             Text(if (invite != null) "You're invited to ${invite.name}" else "Paste an invite link",
                 style = MaterialTheme.typography.headlineSmall, color = c.ink, textAlign = TextAlign.Center)
             if (invite == null) {
                 Text("Ask a friend to share their group link, or scan their QR with your camera.",
                     style = MaterialTheme.typography.bodyMedium, color = c.ink2, textAlign = TextAlign.Center)
-                Field(text, { text = it }, placeholder = "tabby://join/…", error = if (text.isNotBlank()) "That doesn't look like a Tabby invite" else null)
+                Field(text, { text = it }, placeholder = "Paste the invite message or link", error = if (text.isNotBlank()) "That doesn't look like a Tabby invite" else null)
                 BigButton("Paste from clipboard", primary = false) {
                     val clip = (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip
-                    text = clip?.getItemAt(0)?.coerceToText(ctx)?.toString()?.let { Regex("""tabby://join/\S+""").find(it)?.value ?: it }.orEmpty()
-                    if (Invite.parse(text) == null) h.reject() else h.tick()
+                    text = clip?.getItemAt(0)?.coerceToText(ctx)?.toString().orEmpty()
+                    if (Invite.find(text) == null) h.reject() else h.tick()
                 }
             } else if (profile.name.isBlank()) {
                 Field(name, { name = it.take(40) }, label = "Your name, so the group knows who you are", placeholder = "Your name", modifier = Modifier.fillMaxWidth())

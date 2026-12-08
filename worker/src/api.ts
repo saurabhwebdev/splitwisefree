@@ -1,6 +1,7 @@
 import { dispatch, type Channel, type Recipient } from "./notify";
 import type { GroupRoom } from "./room";
 import { logoPng } from "./logo";
+import { assetLinks, invitePage } from "./invite";
 
 export type RoomApi = Pick<GroupRoom, "authorize" | "takeQuota" | "append" | "list">;
 export interface Deps { room(gid: string): RoomApi; channels(): Channel[] }
@@ -22,6 +23,13 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   if (url.pathname === "/health") return json({ ok: true, app: "tabby" });
   if (url.pathname === "/logo.png")
     return new Response(logoPng(), { headers: { "content-type": "image/png", "cache-control": "public, max-age=604800, immutable" } });
+
+  if (url.pathname === "/.well-known/assetlinks.json") return json(assetLinks());
+  const inv = url.pathname.match(/^\/j\/([^/]+)$/);
+  if (inv && GID.test(inv[1]))
+    return new Response(invitePage(inv[1], (url.searchParams.get("n") ?? "").slice(0, 60)), {
+      headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer" },
+    });
 
   const m = url.pathname.match(/^\/v1\/groups\/([^/]+)\/(events|notify)$/);
   if (!m) return err(404, "not found");

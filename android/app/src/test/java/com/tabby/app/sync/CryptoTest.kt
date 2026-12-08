@@ -37,13 +37,26 @@ class CryptoTest {
 
     @Test fun `an invite link carries the group id, name and key and reads back`() {
         val link = Invite(groupId = "g_8f3a2b1c9d0e7f6a", name = "Goa trip", key = key).toLink()
-        assertTrue(link.startsWith("tabby://join/g_8f3a2b1c9d0e7f6a?"))
+        assertTrue(link.startsWith("https://tabby-sync.saurabhgmatprep.workers.dev/j/g_8f3a2b1c9d0e7f6a?"))
         val back = Invite.parse(link)!!
         assertEquals("Goa trip", back.name)
         assertEquals(key.encoded(), back.key.encoded())
     }
 
+    @Test fun `older tabby scheme links still work`() {
+        val old = "tabby://join/g_8f3a2b1c9d0e7f6a?n=Goa%20trip#" + key.encoded()
+        assertEquals("Goa trip", Invite.parse(old)!!.name)
+    }
+
+    @Test fun `an invite is found inside a whole shared message`() {
+        val link = Invite("g_8f3a2b1c9d0e7f6a", "D-314", key).toLink()
+        val found = Invite.find("Join \"D-314\" on Tabby to split expenses: $link")!!
+        assertEquals("g_8f3a2b1c9d0e7f6a", found.groupId)
+        assertEquals("D-314", found.name)
+    }
+
     @Test fun `a malformed invite link is ignored`() {
+        assertNull(Invite.parse("https://evil.test/j/g_8f3a2b1c9d0e7f6a?n=Goa#" + key.encoded()))
         assertNull(Invite.parse("https://evil.test/join/x"))
         assertNull(Invite.parse("tabby://join/bad id?n=x#k"))
         assertNull(Invite.parse("tabby://join/g_8f3a2b1c9d0e7f6a?n=Goa#short"))

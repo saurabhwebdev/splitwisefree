@@ -54,12 +54,22 @@ object Crypto {
     }
 }
 
-/** tabby://join/<groupId>?n=<name>#<key>. The key sits after '#', so it is never sent to any server. */
+/**
+ * https://<relay>/j/<groupId>?n=<name>#<key>. A normal https link so chat apps make it tappable; the app
+ * opens it directly (App Links) or the relay page hands it on. The key sits after '#', so no server sees it.
+ * Older tabby://join/... links still parse.
+ */
 data class Invite(val groupId: String, val name: String, val key: GroupKey) {
-    fun toLink(): String = "tabby://join/$groupId?n=${URLEncoder.encode(name, "UTF-8").replace("+", "%20")}#${key.encoded()}"
+    fun toLink(): String = "$WEB$groupId?n=${URLEncoder.encode(name, "UTF-8").replace("+", "%20")}#${key.encoded()}"
 
     companion object {
-        private val LINK = Regex("""^tabby://join/([A-Za-z0-9_-]{8,64})\?n=([^#]*)#([A-Za-z0-9_-]{43})$""")
+        const val WEB = "https://tabby-sync.saurabhgmatprep.workers.dev/j/"
+        private const val BODY = """([A-Za-z0-9_-]{8,64})\?n=([^#\s]*)#([A-Za-z0-9_-]{43})"""
+        private val LINK = Regex("""(?:${Regex.escape(WEB)}|tabby://join/)$BODY""")
+
+        /** The first invite link anywhere in [text], such as a whole WhatsApp message. */
+        fun find(text: String): Invite? = LINK.findAll(text).firstNotNullOfOrNull { parse(it.value) }
+
         fun parse(link: String): Invite? {
             val m = LINK.matchEntire(link.trim()) ?: return null
             val key = GroupKey.decode(m.groupValues[3]) ?: return null

@@ -21,8 +21,8 @@ android {
         applicationId = "com.tabby.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.1.1"
         // The relay is public by design: it only ever sees encrypted data.
         buildConfigField("String", "RELAY_URL", "\"${local.getProperty("tabby.relayUrl", "https://tabby-sync.saurabhgmatprep.workers.dev")}\"")
         // Optional Google sign-in: set tabby.googleWebClientId in local.properties (see docs/GOOGLE_SIGN_IN.md).

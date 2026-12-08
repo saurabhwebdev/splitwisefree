@@ -38,6 +38,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="tabby" android:host="join" />
             </intent-filter>
+            <!-- https invite links, so chat apps make them tappable. Verified via the relay's assetlinks.json. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="tabby-sync.saurabhgmatprep.workers.dev" android:pathPrefix="/j/" />
+            </intent-filter>
         </activity>
     </application>
 </manifest>

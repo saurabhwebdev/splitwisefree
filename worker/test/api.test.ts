@@ -40,6 +40,31 @@ describe("api", () => {
     expect([...b.slice(1, 4)].map((x) => String.fromCharCode(x)).join("")).toBe("PNG");
   });
 
+  it("serves an invite page that hands the link to the app without seeing the key", async () => {
+    const { call } = setup();
+    const r = await call("GET", "/j/g_0123456789abcdef?n=Goa%20trip");
+    expect(r.status).toBe(200);
+    expect(r.headers.get("content-type")).toContain("text/html");
+    const html = await r.text();
+    expect(html).toContain("tabby://join/");
+    expect(html).toContain("location.hash");
+    expect(html).toContain("Open in Tabby");
+  });
+
+  it("rejects an invite page for a bad group id", async () => {
+    const { call } = setup();
+    expect((await call("GET", "/j/bad%20id")).status).toBe(404);
+  });
+
+  it("publishes Android app links for the Tabby app", async () => {
+    const { call } = setup();
+    const r = await call("GET", "/.well-known/assetlinks.json");
+    expect(r.status).toBe(200);
+    const body = await r.json() as { target: { package_name: string; sha256_cert_fingerprints: string[] } }[];
+    expect(body[0].target.package_name).toBe("com.tabby.app");
+    expect(body[0].target.sha256_cert_fingerprints[0]).toMatch(/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
+  });
+
   it("stores events and returns them after a cursor", async () => {
     const { call } = setup();
     const put = await call("POST", `/v1/groups/${GID}/events`, { events: [{ id: "e1", data: "c1" }, { id: "e2", data: "c2" }] });
