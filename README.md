@@ -21,7 +21,15 @@ Tabby is local-first. There is no central database to run.
 
 ## Status
 
-Design phase. The Android app will be built with Kotlin and Jetpack Compose, with Room for the on-device database.
+Working Android app (Kotlin, Jetpack Compose, Room) and a live sync relay (Cloudflare Worker).
+
+- Build: `cd android && ./gradlew assembleDebug` (APK in `app/build/outputs/apk/debug/`).
+- Tests: `./gradlew :app:testDebugUnitTest` (app logic) and `cd worker && npx vitest run` (relay).
+- Google sign-in is optional: see [docs/GOOGLE_SIGN_IN.md](docs/GOOGLE_SIGN_IN.md).
+
+Privacy note: group data is end-to-end encrypted. To send an email, the phone sends that one message's title and text to the relay, which emails it and keeps nothing.
+
+Not covered by automated tests yet: Room queries, the HTTP relay client and the Compose screens. Those were checked by hand on an emulator.
 
 ## License
 
