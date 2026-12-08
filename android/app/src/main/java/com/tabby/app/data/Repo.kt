@@ -1,0 +1,152 @@
+package com.tabby.app.data
+
+import com.tabby.app.core.Ledger
+import com.tabby.app.sync.Event
+import com.tabby.app.sync.EventBody
+import com.tabby.app.sync.EventStore
+import com.tabby.app.sync.GroupKey
+import com.tabby.app.sync.GroupState
+import com.tabby.app.sync.Invite
+import com.tabby.app.sync.NotifyPlan
+import com.tabby.app.sync.SyncEngine
+import com.tabby.app.sync.Wire
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+data class GroupView(val id: String, val state: GroupState, val myNet: Long, val createdAt: Long) {
+    val name get() = state.name.ifBlank { "Group" }
+}
+data class FriendView(val id: String, val name: String, val net: Long, val groups: List<String>)
+data class ActivityItem(val id: String, val groupId: String, val groupName: String, val event: Event, val authorName: String, val state: GroupState)
+
+enum class SyncStatus { Idle, Syncing, Synced, Offline }
+
+/** The app's single source of truth: local events in Room, synced through the relay. */
+class Repo(private val dao: TabbyDao, val prefs: Prefs, private val relay: HttpRelay, private val scope: CoroutineScope) {
+    private val _sync = MutableStateFlow(SyncStatus.Idle)
+    val sync: StateFlow<SyncStatus> = _sync
+    val me get() = prefs.profile.value
+
+    private val store = object : EventStore {
+        override suspend fun unsent(groupId: String) = dao.unsent(groupId).map { Event.fromJson(it.json) }
+        override suspend fun markSent(ids: List<String>) = dao.markSent(ids)
+        override suspend fun saveRemote(groupId: String, list: List<Event>) =
+            dao.insertEvents(list.map { EventRow(it.id, groupId, it.toJson(), it.at, sent = true) })
+        override suspend fun cursor(groupId: String) = dao.group(groupId)?.cursor ?: 0L
+        override suspend fun setCursor(groupId: String, value: Long) = dao.setCursor(groupId, value)
+    }
+
+    val groups: Flow<List<GroupView>> = combine(dao.groups(), dao.allEvents(), prefs.profile) { gs, evs, p ->
+        val byGroup = evs.groupBy { it.groupId }
+        gs.map { g ->
+            val st = GroupState.from(byGroup[g.id].orEmpty().mapNotNull { runCatching { Event.fromJson(it.json) }.getOrNull() })
+                .let { if (it.name.isBlank()) it.copy(name = g.name) else it }
+            GroupView(g.id, st, st.net()[p.id] ?: 0L, g.createdAt)
+        }
+    }
+
+    fun friends(groups: List<GroupView>): List<FriendView> {
+        val me = me.id
+        val total = LinkedHashMap<String, Long>(); val names = HashMap<String, String>(); val where = HashMap<String, MutableList<String>>()
+        for (g in groups) {
+            val pair = Ledger.between(me, g.state.expenses.map { Ledger.Expense(it.paidBy, it.shares) },
+                g.state.payments.filter { it.confirmed }.map { Ledger.Payment(it.from, it.to, it.amount) })
+            for (m in g.state.members) if (m.id != me) {
+                names[m.id] = m.name
+                total[m.id] = (total[m.id] ?: 0L) + (pair[m.id] ?: 0L)
+                where.getOrPut(m.id) { mutableListOf() } += g.name
+            }
+        }
+        return total.map { (id, v) -> FriendView(id, names.getValue(id), v, where[id].orEmpty()) }
+            .sortedByDescending { kotlin.math.abs(it.net) }
+    }
+
+    fun activity(groups: List<GroupView>): List<ActivityItem> = groups.flatMap { g ->
+        // Rebuild from the state's own data so it is cheap: one item per expense/payment.
+        val ex = g.state.expenses.map { e -> ActivityItem(e.id, g.id, g.name, Event(e.id, e.author, e.at,
+            EventBody.ExpenseAdded(e.id, e.title, e.amount, e.paidBy, e.shares, e.category)), g.state.memberName(e.author), g.state) }
+        val pays = g.state.payments.map { p -> ActivityItem(p.id, g.id, g.name, Event(p.id, p.from, p.at,
+            EventBody.PaymentRecorded(p.id, p.from, p.to, p.amount)), g.state.memberName(p.from), g.state) }
+        ex + pays
+    }.sortedByDescending { it.event.at }
+
+    private fun newId(prefix: String) = prefix + UUID.randomUUID().toString().replace("-", "").take(16)
+
+    private fun myJoin() = EventBody.MemberJoined(me.id, me.name.ifBlank { "Me" }, me.upi.ifBlank { null },
+        me.email.takeIf { it.isNotBlank() && me.notifyEmail },
+        notify = buildList { if (me.notifyExpense) add("expense"); if (me.notifySettle) add("settle"); if (me.notifyAdded) add("added") })
+
+    private var lastAt = 0L
+
+    private suspend fun emit(groupId: String, body: EventBody) {
+        // Strictly increasing times, so two quick events (record, then confirm) always fold in order.
+        val at = synchronized(this) { maxOf(System.currentTimeMillis(), lastAt + 1).also { lastAt = it } }
+        val e = Event(newId("e_"), me.id, at, body)
+        dao.insertEvents(listOf(EventRow(e.id, groupId, e.toJson(), e.at, sent = false)))
+        scope.launch { syncGroup(groupId); sendNotes(groupId, e) }
+    }
+
+    suspend fun createGroup(name: String): String {
+        val id = Invite.newGroupId()
+        dao.insertGroup(GroupRow(id, name.trim().take(40), GroupKey.random().encoded(), createdAt = System.currentTimeMillis()))
+        emit(id, EventBody.GroupCreated(name.trim().take(40)))
+        emit(id, myJoin())
+        return id
+    }
+
+    suspend fun join(invite: Invite): String {
+        dao.insertGroup(GroupRow(invite.groupId, invite.name, invite.key.encoded(), createdAt = System.currentTimeMillis()))
+        emit(invite.groupId, myJoin())
+        return invite.groupId
+    }
+
+    suspend fun inviteLink(groupId: String): String? = dao.group(groupId)?.let { g ->
+        GroupKey.decode(g.key)?.let { Invite(g.id, g.name, it).toLink() }
+    }
+
+    suspend fun saveExpense(groupId: String, id: String?, title: String, amount: Long, paidBy: String, shares: Map<String, Long>, category: String) =
+        emit(groupId, EventBody.ExpenseAdded(id ?: newId("x_"), title.trim().ifBlank { "Expense" }.take(60), amount, paidBy, shares, category))
+
+    suspend fun deleteExpense(groupId: String, id: String) = emit(groupId, EventBody.ExpenseDeleted(id))
+
+    suspend fun recordPayment(groupId: String, from: String, to: String, amount: Long, utr: String?): String =
+        newId("p_").also { emit(groupId, EventBody.PaymentRecorded(it, from, to, amount, utr)) }
+
+    suspend fun confirmPayment(groupId: String, paymentId: String) = emit(groupId, EventBody.PaymentConfirmed(paymentId))
+
+    /** Re-announce my details to every group after I change them. */
+    suspend fun profileChanged() { dao.allGroups().forEach { emit(it.id, myJoin()) } }
+
+    suspend fun leaveGroup(groupId: String) { dao.deleteEvents(groupId); dao.deleteGroup(groupId) }
+
+    suspend fun syncAll() {
+        _sync.value = SyncStatus.Syncing
+        val ok = dao.allGroups().map { runCatching { syncOne(it) }.isSuccess }
+        _sync.value = if (ok.all { it }) SyncStatus.Synced else SyncStatus.Offline
+    }
+
+    private suspend fun syncGroup(groupId: String) {
+        val g = dao.group(groupId) ?: return
+        _sync.value = if (runCatching { syncOne(g) }.isSuccess) SyncStatus.Synced else SyncStatus.Offline
+    }
+
+    private suspend fun syncOne(g: GroupRow) {
+        val key = GroupKey.decode(g.key) ?: return
+        SyncEngine(relay, store).sync(g.id, key)
+    }
+
+    private suspend fun sendNotes(groupId: String, e: Event) {
+        val g = dao.group(groupId) ?: return
+        val key = GroupKey.decode(g.key) ?: return
+        val state = GroupState.from(dao.eventsNow(groupId).map { Event.fromJson(it.json) })
+        val plan = NotifyPlan.forEvent(state, e.author, e.body) ?: return
+        for (r in plan.to) runCatching {
+            relay.notify(groupId, key.relayToken(), Wire.Note(plan.title, plan.bodyFor(r.memberId), plan.group, listOf(Wire.To(r.channel, r.address))))
+        }
+    }
+}

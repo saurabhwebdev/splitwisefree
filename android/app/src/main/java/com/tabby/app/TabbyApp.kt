@@ -1,5 +1,15 @@
 ﻿package com.tabby.app
 
 import android.app.Application
+import com.tabby.app.data.HttpRelay
+import com.tabby.app.data.Prefs
+import com.tabby.app.data.Repo
+import com.tabby.app.data.TabbyDb
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
-class TabbyApp : Application()
+class TabbyApp : Application() {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val repo: Repo by lazy { Repo(TabbyDb.open(this).dao(), Prefs(this), HttpRelay(BuildConfig.RELAY_URL), scope) }
+}

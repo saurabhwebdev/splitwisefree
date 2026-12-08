@@ -1,4 +1,4 @@
-package com.tabby.app.sync
+﻿package com.tabby.app.sync
 
 import com.tabby.app.core.Ledger
 import kotlinx.serialization.SerialName
@@ -8,7 +8,7 @@ import kotlinx.serialization.json.Json
 @Serializable
 sealed interface EventBody {
     @Serializable @SerialName("group") data class GroupCreated(val name: String) : EventBody
-    @Serializable @SerialName("member") data class MemberJoined(val memberId: String, val name: String, val upi: String? = null, val email: String? = null) : EventBody
+    @Serializable @SerialName("member") data class MemberJoined(val memberId: String, val name: String, val upi: String? = null, val email: String? = null, val notify: List<String>? = null) : EventBody
     @Serializable @SerialName("expense") data class ExpenseAdded(
         val expenseId: String, val title: String, val amount: Long, val paidBy: String,
         val shares: Map<String, Long>, val category: String = "other",
@@ -27,7 +27,7 @@ data class Event(val id: String, val author: String, val at: Long, val body: Eve
     companion object { fun fromJson(s: String): Event = json.decodeFromString(serializer(), s) }
 }
 
-data class Member(val id: String, val name: String, val upi: String?, val email: String?)
+data class Member(val id: String, val name: String, val upi: String?, val email: String?, val notify: List<String>? = null)
 data class Expense(val id: String, val title: String, val amount: Long, val paidBy: String, val shares: Map<String, Long>, val category: String, val at: Long, val author: String)
 data class Payment(val id: String, val from: String, val to: String, val amount: Long, val confirmed: Boolean, val at: Long, val utr: String? = null)
 
@@ -50,7 +50,7 @@ data class GroupState(val name: String, val members: List<Member>, val expenses:
             for (e in events.distinctBy { it.id }.sortedWith(compareBy({ it.at }, { it.id }))) {
                 when (val b = e.body) {
                     is EventBody.GroupCreated -> name = b.name
-                    is EventBody.MemberJoined -> members[b.memberId] = Member(b.memberId, b.name, b.upi, b.email)
+                    is EventBody.MemberJoined -> members[b.memberId] = Member(b.memberId, b.name, b.upi, b.email, b.notify)
                     is EventBody.ExpenseAdded -> if (b.expenseId !in deleted)
                         expenses[b.expenseId] = Expense(b.expenseId, b.title, b.amount, b.paidBy, b.shares, b.category, e.at, e.author)
                     is EventBody.ExpenseDeleted -> { deleted += b.expenseId; expenses.remove(b.expenseId) }
