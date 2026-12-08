@@ -15,6 +15,7 @@
     </queries>
 
     <application
+        android:enableOnBackInvokedCallback="false"
         android:name=".TabbyApp"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
