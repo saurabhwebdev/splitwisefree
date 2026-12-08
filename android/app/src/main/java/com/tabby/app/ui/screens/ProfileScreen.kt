@@ -78,6 +78,16 @@ fun ProfileScreen(vm: AppViewModel, nav: NavController) {
                 h.tick(); vm.repo.prefs.update { it.copy(theme = when (it.theme) { "system" -> "light"; "light" -> "dark"; else -> "system" }) }
             }
             Item("Vibration", null, chevron = false, trailing = { Toggle(p.haptics, "Vibration") { v -> vm.repo.prefs.update { it.copy(haptics = v) } } })
+            Item("App lock", null, chevron = false, trailing = {
+                Toggle(p.appLock, "App lock") { v ->
+                    val act = ctx as? androidx.fragment.app.FragmentActivity
+                    when {
+                        !v -> vm.repo.prefs.update { it.copy(appLock = false) }
+                        act == null || !com.tabby.app.ui.DeviceLock.ready(ctx) -> { h.reject(); ctx.toast("Set up a screen lock on your phone first") }
+                        else -> com.tabby.app.ui.DeviceLock.ask(act, "Turn on app lock", onOk = { h.confirm(); vm.repo.prefs.update { it.copy(appLock = true) } })
+                    }
+                }
+            })
             Item("Currency", Money.currency.let { "${it.symbol.trim()} ${it.name}" }) { pickCurrency = true }
             Item(if (p.googleEmail.isBlank()) "Sign in with Google" else "Sign out of Google",
                 if (!GoogleAuth.available) "Not set up" else if (p.googleEmail.isBlank()) "Optional" else null, last = true, enabled = GoogleAuth.available) {

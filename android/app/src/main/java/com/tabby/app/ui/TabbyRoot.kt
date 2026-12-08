@@ -77,7 +77,7 @@ object Routes {
 }
 
 @Composable
-fun TabbyRoot(pendingLink: String?, consumedLink: () -> Unit) {
+fun TabbyRoot(pendingLink: String?, consumedLink: () -> Unit, locked: Boolean = false, onUnlock: () -> Unit = {}) {
     val vm: AppViewModel = viewModel()
     val profile by vm.profile.collectAsStateWithLifecycle()
     TabbyTheme(profile.theme) {
@@ -123,6 +123,7 @@ fun TabbyRoot(pendingLink: String?, consumedLink: () -> Unit) {
                 AnimatedVisibility(tabs, Modifier.align(Alignment.BottomCenter), enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
                     BottomBar(nav, route)
                 }
+                if (locked) LockScreen(onUnlock)
             }
         }
     }
