@@ -187,7 +187,15 @@ fun AddExpenseScreen(vm: AppViewModel, nav: NavController, group: String, expens
                 Text(if (editing != null) "Edit expense" else "Add expense", style = MaterialTheme.typography.titleMedium, fontSize = 17.sp, color = c.ink)
             }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("What was it for?", style = MaterialTheme.typography.labelMedium, color = c.ink2)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("What was it for?", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = c.ink2)
+                    if (editing == null) Row(Modifier.clip(CircleShape).background(c.brandSoft).pressable { h.tick(); nav.navigate(Routes.scan(gid)) }
+                        .padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Ico.Qr, null, tint = c.brandText, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Scan a bill", color = c.brandText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFamily = MaterialTheme.typography.labelLarge.fontFamily)
+                    }
+                }
                 Field(title, { title = it.take(60) }, placeholder = "Dinner, cab, groceries…")
             }
             // The amount, big and centred, typed on the pad below.
