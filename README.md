@@ -1,4 +1,4 @@
-# Tabby
+﻿# Tabby
 
 Tabby is a free, modern Android app for splitting expenses with friends, roommates and groups. Think Splitwise, without the paywall.
 
@@ -21,7 +21,7 @@ Tabby is local-first. There is no central database to run.
 
 ## Status
 
-Early setup. The tech stack and project structure are being decided.
+Design phase. The Android app will be built with Kotlin and Jetpack Compose, with Room for the on-device database.
 
 ## License
 
