@@ -24,8 +24,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -137,17 +135,17 @@ fun NetAmount(net: Long, modifier: Modifier = Modifier, settledText: String = "s
 @Composable
 fun IconTile(icon: ImageVector, label: String, onClick: () -> Unit, bg: Color = Tabby.c.card) {
     Box(Modifier.size(44.dp).clip(RoundedCornerShape(16.dp)).background(bg).pressable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon(icon, contentDescription = label, tint = Tabby.c.ink, modifier = Modifier.size(22.dp))
+        Icon(icon, contentDescription = label, tint = Tabby.c.ink, modifier = Modifier.size(20.dp))
     }
 }
 
 @Composable
-fun TopBar(title: String, sub: String? = null, onBack: () -> Unit, actions: @Composable RowScope.() -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconTile(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
+fun TopBar(title: String, sub: String? = null, onBack: () -> Unit, close: Boolean = false, actions: @Composable RowScope.() -> Unit = {}) {
+    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconTile(if (close) Ico.Close else Ico.Back, if (close) "Close" else "Back", onBack)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleLarge, color = Tabby.c.ink)
+            Text(title, style = MaterialTheme.typography.titleLarge, fontSize = 17.sp, color = Tabby.c.ink, maxLines = 1)
             if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall, color = Tabby.c.ink2)
         }
         actions()
@@ -182,7 +180,7 @@ fun Toggle(on: Boolean, label: String, onChange: (Boolean) -> Unit) {
     val c = Tabby.c
     val x by animateFloatAsState(if (on) 1f else 0f, spring(Spring.DampingRatioMediumBouncy), label = "toggle")
     val h = rememberHaptics()
-    Box(Modifier.width(52.dp).height(32.dp).clip(CircleShape).background(if (on) c.brand else c.field)
+    Box(Modifier.width(52.dp).height(32.dp).clip(CircleShape).background(if (on) c.brand else c.mute)
         .clickable(role = Role.Switch, onClickLabel = label) { h.tick(); onChange(!on) }.padding(3.dp)) {
         Box(Modifier.padding(start = (20 * x).dp).size(26.dp).clip(CircleShape).background(Color.White))
     }

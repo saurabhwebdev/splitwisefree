@@ -9,7 +9,7 @@ import com.tabby.app.sync.GroupState
 
 /** The add-expense form's rules, kept out of the UI so they can be tested. */
 object ExpenseForm {
-    enum class Mode(val label: String) { Equal("Equally"), Exact("Exact ₹"), Percent("%"), Shares("Shares") }
+    enum class Mode(val label: String) { Equal("Equally"), Exact("Exact"), Percent("%"), Shares("Shares") }
     sealed interface Out {
         data class Ok(val amount: Long, val shares: Map<String, Long>) : Out
         data class Err(val msg: String) : Out
@@ -43,4 +43,14 @@ object ExpenseForm {
     /** The simplified settle-up payments that involve [me]. Only confirmed payments count. */
     fun suggestionsFor(s: GroupState, me: String): List<Ledger.Payment> =
         Ledger.simplify(s.net()).filter { it.from == me || it.to == me }
+
+    /** The save button says what this expense means for me. */
+    fun saveLabel(me: String, paidBy: String, amount: Long, shares: Map<String, Long>): String {
+        val mine = shares[me] ?: 0L
+        return when {
+            paidBy == me && amount - mine > 0 -> "Save · you lent ${Money.format(amount - mine, true)}"
+            paidBy != me && mine > 0 -> "Save · you owe ${Money.format(mine, true)}"
+            else -> "Save"
+        }
+    }
 }

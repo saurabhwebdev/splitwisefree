@@ -1,8 +1,21 @@
 package com.tabby.app.ui.screens
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,13 +31,13 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -40,17 +53,25 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.tabby.app.core.Money
+import com.tabby.app.sync.Member
 import com.tabby.app.ui.AppViewModel
 import com.tabby.app.ui.Avatar
 import com.tabby.app.ui.BigButton
@@ -58,8 +79,10 @@ import com.tabby.app.ui.ChoiceChip
 import com.tabby.app.ui.EmptyState
 import com.tabby.app.ui.ExpenseForm
 import com.tabby.app.ui.ExpenseForm.Mode
+import com.tabby.app.ui.Ico
+import com.tabby.app.ui.IconTile
+import com.tabby.app.ui.Keypad
 import com.tabby.app.ui.Routes
-import com.tabby.app.ui.SectionLabel
 import com.tabby.app.ui.TopBar
 import com.tabby.app.ui.pressable
 import com.tabby.app.ui.rememberHaptics
@@ -67,21 +90,26 @@ import com.tabby.app.ui.theme.Tabby
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
+private val hints = mapOf(Mode.Equal to "Everyone ticked pays the same.", Mode.Exact to "Type each person's amount.",
+    Mode.Percent to "Split by percentage.", Mode.Shares to "Two plates? Two shares.")
+
 @Composable
 fun AddExpenseScreen(vm: AppViewModel, nav: NavController, group: String, expense: String) {
     val c = Tabby.c
     val h = rememberHaptics()
     val scope = rememberCoroutineScope()
+    val focus = LocalFocusManager.current
     val groups by vm.groups.collectAsStateWithLifecycle()
     val me = vm.profile.collectAsStateWithLifecycle().value.id
     val gs = groups.orEmpty()
-    var gid by rememberSaveable { mutableStateOf(group.ifBlank { gs.maxByOrNull { g -> g.state.expenses.maxOfOrNull { it.at } ?: g.createdAt }?.id.orEmpty() }) }
-    LaunchedEffect(gs.isNotEmpty()) { if (gid.isBlank()) gid = gs.maxByOrNull { g -> g.state.expenses.maxOfOrNull { it.at } ?: g.createdAt }?.id.orEmpty() }
+    fun latest() = gs.maxByOrNull { g -> g.state.expenses.maxOfOrNull { it.at } ?: g.createdAt }?.id.orEmpty()
+    var gid by rememberSaveable { mutableStateOf(group.ifBlank { latest() }) }
+    LaunchedEffect(gs.isNotEmpty()) { if (gid.isBlank()) gid = latest() }
     val g = gs.firstOrNull { it.id == gid }
 
     if (groups != null && gs.isEmpty()) {
         Column(Modifier.fillMaxSize()) {
-            TopBar("Add expense", onBack = { nav.popBackStack() })
+            TopBar("Add expense", onBack = { nav.popBackStack() }, close = true)
             EmptyState("Make a group first", "Expenses live in a group, so everyone in it sees the same numbers.")
             Box(Modifier.padding(20.dp)) { BigButton("Go to groups") { nav.popBackStack(); nav.navigate(Routes.GROUPS) } }
         }
@@ -96,6 +124,7 @@ fun AddExpenseScreen(vm: AppViewModel, nav: NavController, group: String, expens
     var category by rememberSaveable(gid) { mutableStateOf("food") }
     var paidBy by rememberSaveable(gid) { mutableStateOf(me) }
     var mode by rememberSaveable(gid) { mutableStateOf(Mode.Equal) }
+    var splitOpen by rememberSaveable { mutableStateOf(false) }
     val people = remember(gid) { mutableStateListOf<String>().apply { addAll(members.map { it.id }) } }
     val inputs = remember(gid) { mutableStateMapOf<String, String>() }
     var error by remember { mutableStateOf<String?>(null) }
@@ -108,13 +137,14 @@ fun AddExpenseScreen(vm: AppViewModel, nav: NavController, group: String, expens
             people.clear(); people.addAll(p.people); inputs.clear(); inputs.putAll(p.inputs); loaded = true
         }
     }
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { if (editing == null) runCatching { focus.requestFocus() } }
+    val out = ExpenseForm.build(amount, mode, people.toList(), inputs.toMap())
+    fun name(id: String) = if (id == me) "You" else members.firstOrNull { it.id == id }?.name?.substringBefore(' ') ?: "Someone"
 
     fun save() {
-        when (val out = ExpenseForm.build(amount, mode, people.toList(), inputs.toMap())) {
+        when (out) {
             is ExpenseForm.Out.Err -> {
                 error = out.msg; h.reject()
+                if (out.msg != "Enter an amount" && splitOpen.not()) splitOpen = true
                 scope.launch { for (x in listOf(14f, -12f, 8f, -5f, 0f)) shake.animateTo(x) }
             }
             is ExpenseForm.Out.Ok -> {
@@ -124,77 +154,177 @@ fun AddExpenseScreen(vm: AppViewModel, nav: NavController, group: String, expens
             }
         }
     }
+    BackHandler(splitOpen) { splitOpen = false }
 
-    Column(Modifier.fillMaxSize().imePadding()) {
-        TopBar(if (editing != null) "Edit expense" else "Add expense", g.name, onBack = { nav.popBackStack() })
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            if (group.isBlank() && editing == null && gs.size > 1) {
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    gs.forEach { x -> ChoiceChip(x.name, x.id == gid) { gid = x.id } }
+    AnimatedContent(splitOpen, Modifier.fillMaxSize(), transitionSpec = {
+        if (targetState) (slideInHorizontally(tween(260)) { it / 3 } + fadeIn()) togetherWith fadeOut(tween(120))
+        else fadeIn(tween(200)) togetherWith (slideOutHorizontally(tween(220)) { it / 3 } + fadeOut())
+    }, label = "split") { open ->
+        if (open) SplitPanel(
+            total = Money.parse(amount) ?: 0L, title = title, me = me, members = members, paidBy = paidBy, onPaidBy = { paidBy = it; h.tick() },
+            mode = mode, onMode = { error = null; h.tick(); if (it != Mode.Equal) { people.clear(); people.addAll(members.map { m -> m.id }) }
+                if (it != mode) { inputs.clear(); if (it == Mode.Shares) members.forEach { m -> inputs[m.id] = "1" } }; mode = it }, people = people, inputs = inputs, out = out,
+            onBack = { splitOpen = false }, onDone = { if (out is ExpenseForm.Out.Ok || amount.isBlank()) { splitOpen = false; error = null } else h.reject() },
+        ) else Column(Modifier.fillMaxSize().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            // Close · title · group chip
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    IconTile(Ico.Close, "Close", { nav.popBackStack() })
+                    Spacer(Modifier.weight(1f))
+                    val canSwitch = group.isBlank() && editing == null && gs.size > 1
+                    Box(Modifier.widthIn(max = 120.dp).height(34.dp).clip(CircleShape).background(c.brandSoft)
+                        .pressable(enabled = canSwitch) { val i = gs.indexOfFirst { it.id == gid }; gid = gs[(i + 1) % gs.size].id; h.tick() }
+                        .padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                        Text(g.name, color = c.brandText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontFamily = MaterialTheme.typography.labelLarge.fontFamily)
+                    }
                 }
+                Text(if (editing != null) "Edit expense" else "Add expense", style = MaterialTheme.typography.titleMedium, fontSize = 17.sp, color = c.ink)
             }
-            // The amount, big and centred, like the design.
-            Column(Modifier.fillMaxWidth().offset { IntOffset(shake.value.roundToInt(), 0) }.padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("₹", style = MaterialTheme.typography.displaySmall, color = c.ink2)
-                    Spacer(Modifier.width(4.dp))
-                    BasicTextField(amount, { v -> if (v.isEmpty() || Money.parse(v) != null) { amount = v; error = null } },
-                        Modifier.width(220.dp).focusRequester(focus),
-                        textStyle = MaterialTheme.typography.displayLarge.copy(color = c.ink, textAlign = TextAlign.Start),
-                        singleLine = true, cursorBrush = SolidColor(c.brand), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        decorationBox = { inner -> Box { if (amount.isEmpty()) Text("0", style = MaterialTheme.typography.displayLarge, color = c.field); inner() } })
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("What was it for?", style = MaterialTheme.typography.labelMedium, color = c.ink2)
+                Field(title, { title = it.take(60) }, placeholder = "Dinner, cab, groceries…")
+            }
+            // The amount, big and centred, typed on the pad below.
+            Column(Modifier.fillMaxWidth().offset { IntOffset(shake.value.roundToInt(), 0) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("₹", fontSize = 28.sp, fontWeight = FontWeight.SemiBold, color = c.ink2, fontFamily = MaterialTheme.typography.labelLarge.fontFamily)
+                    Spacer(Modifier.width(6.dp))
+                    Text(Keypad.show(amount), style = MaterialTheme.typography.displayLarge, fontSize = if (amount.length > 6) 48.sp else 60.sp,
+                        color = if (amount.isEmpty()) c.mute else c.ink, maxLines = 1)
+                    val blink by rememberInfiniteTransition(label = "caret").animateFloat(1f, 0f, infiniteRepeatable(tween(530), RepeatMode.Reverse), label = "b")
+                    Box(Modifier.padding(start = 4.dp).width(3.dp).height(50.dp).alpha(if (blink > 0.5f) 1f else 0f).clip(RoundedCornerShape(2.dp)).background(c.brand))
                 }
                 AnimatedVisibility(error != null) { Text(error.orEmpty(), color = c.owe, style = MaterialTheme.typography.bodyMedium) }
             }
-            Field(title, { title = it.take(60) }, placeholder = "What was it for?")
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                categories.forEach { (k, label) -> ChoiceChip(label, category == k) { category = k } }
-            }
-            SectionLabel("Paid by")
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                members.forEach { m -> ChoiceChip(if (m.id == me) "You" else m.name, paidBy == m.id) { paidBy = m.id } }
-            }
-            SectionLabel("Split")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Mode.entries.forEach { m -> ChoiceChip(m.label, mode == m) { mode = m; error = null } }
+                Tile("Paid by", name(paidBy), Modifier.weight(1f)) { focus.clearFocus(); splitOpen = true }
+                Tile("Split", when (mode) {
+                    Mode.Equal -> if (people.size == members.size) "Equally, ${people.size} ${if (people.size == 1) "person" else "people"}" else "Equally, ${people.size} of ${members.size}"
+                    Mode.Exact -> "Exact amounts"; Mode.Percent -> "By percent"; Mode.Shares -> "By shares"
+                }, Modifier.weight(1f)) { focus.clearFocus(); splitOpen = true }
             }
-            val total = Money.parse(amount) ?: 0L
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                members.forEach { m ->
-                    val on = m.id in people
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).pressable {
-                        if (on) people.remove(m.id) else people.add(m.id); error = null
-                    }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(24.dp).clip(RoundedCornerShape(8.dp)).background(if (on) c.brand else c.card), contentAlignment = Alignment.Center) {
-                            if (on) Icon(Icons.Rounded.Check, null, tint = c.onBrand, modifier = Modifier.size(16.dp))
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Avatar(m.name, m.id, size = 36.dp, radius = 13.dp)
-                        Spacer(Modifier.width(12.dp))
-                        Text(if (m.id == me) "You" else m.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = c.ink)
-                        if (on) when (mode) {
-                            Mode.Equal -> Text(if (total > 0 && people.isNotEmpty()) Money.format(total / people.size, true) else "—",
-                                style = MaterialTheme.typography.titleSmall, color = c.ink2)
-                            else -> MiniField(inputs[m.id].orEmpty(), { inputs[m.id] = it; error = null },
-                                suffix = when (mode) { Mode.Percent -> "%"; Mode.Shares -> "×"; else -> "₹" })
-                        }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                categories.forEach { (k, label) -> SmallChip(label, category == k) { category = k; h.tick() } }
+            }
+            Spacer(Modifier.weight(1f))
+            Pad { k -> focus.clearFocus(); val n = Keypad.press(amount, k); if (n == amount) h.reject() else h.tick(); amount = n; error = null }
+            BigButton(if (out is ExpenseForm.Out.Ok) ExpenseForm.saveLabel(me, paidBy, out.amount, out.shares) else "Save") { save() }
+        }
+    }
+}
+
+@Composable
+private fun Tile(label: String, value: String, modifier: Modifier, onClick: () -> Unit) {
+    val c = Tabby.c
+    Column(modifier.clip(RoundedCornerShape(18.dp)).background(c.card).pressable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp)) {
+        Text(label, fontSize = 12.sp, color = c.ink2, fontFamily = MaterialTheme.typography.labelLarge.fontFamily)
+        Text(value, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = c.ink, maxLines = 1, fontFamily = MaterialTheme.typography.labelLarge.fontFamily)
+    }
+}
+
+@Composable
+private fun SmallChip(text: String, selected: Boolean, onClick: () -> Unit) {
+    val c = Tabby.c
+    Text(text, Modifier.clip(CircleShape).then(if (selected) Modifier.background(c.ink) else Modifier.border(1.dp, c.field, CircleShape))
+        .pressable(onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp),
+        color = if (selected) c.bg else c.ink, fontSize = 13.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+        fontFamily = MaterialTheme.typography.labelLarge.fontFamily)
+}
+
+@Composable
+private fun Pad(onKey: (String) -> Unit) {
+    val c = Tabby.c
+    val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", Keypad.DEL)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        keys.chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { k ->
+                    Box(Modifier.weight(1f).height(50.dp).clip(RoundedCornerShape(16.dp)).background(c.card).pressable { onKey(k) }, contentAlignment = Alignment.Center) {
+                        if (k == Keypad.DEL) Icon(Ico.Backspace, "Delete", tint = c.ink, modifier = Modifier.size(22.dp))
+                        else Text(k, fontSize = 22.sp, fontWeight = FontWeight.Medium, color = c.ink, fontFamily = MaterialTheme.typography.labelLarge.fontFamily)
                     }
                 }
             }
-            Spacer(Modifier.height(8.dp))
         }
-        Box(Modifier.navigationBarsPadding().padding(20.dp, 8.dp, 20.dp, 16.dp)) { BigButton(if (editing != null) "Save changes" else "Add expense") { save() } }
+    }
+}
+
+@Composable
+private fun SplitPanel(
+    total: Long, title: String, me: String, members: List<Member>, paidBy: String, onPaidBy: (String) -> Unit,
+    mode: Mode, onMode: (Mode) -> Unit, people: MutableList<String>, inputs: MutableMap<String, String>, out: ExpenseForm.Out,
+    onBack: () -> Unit, onDone: () -> Unit,
+) {
+    val c = Tabby.c
+    val h = rememberHaptics()
+    val shares = (out as? ExpenseForm.Out.Ok)?.shares.orEmpty()
+    Column(Modifier.fillMaxSize().imePadding().navigationBarsPadding()) {
+        TopBar("Split ${Money.format(total, true)}", title.ifBlank { null }, onBack = onBack)
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Who paid?", style = MaterialTheme.typography.labelMedium, color = c.ink2)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    members.sortedBy { it.id != me }.forEach { m -> ChoiceChip(if (m.id == me) "You" else m.name.substringBefore(' '), paidBy == m.id) { onPaidBy(m.id) } }
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("How to split?", style = MaterialTheme.typography.labelMedium, color = c.ink2)
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.card).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Mode.entries.forEach { m ->
+                        val on = m == mode
+                        Box(Modifier.weight(1f).height(40.dp).then(if (on) Modifier.shadow(2.dp, RoundedCornerShape(14.dp)) else Modifier)
+                            .clip(RoundedCornerShape(14.dp)).background(if (on) c.bg else c.card).pressable { onMode(m) }, contentAlignment = Alignment.Center) {
+                            Text(m.label, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, color = if (on) c.ink else c.ink2,
+                                fontFamily = MaterialTheme.typography.labelLarge.fontFamily)
+                        }
+                    }
+                }
+                Text(hints.getValue(mode), style = MaterialTheme.typography.bodyMedium, color = c.ink2)
+            }
+            Column {
+                members.sortedBy { it.id != me }.forEach { m ->
+                    val on = m.id in people
+                    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Avatar(m.name, m.id, size = 42.dp, radius = 14.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Text(if (m.id == me) "You" else m.name, Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.Medium, color = c.ink,
+                            maxLines = 1, fontFamily = MaterialTheme.typography.bodyLarge.fontFamily)
+                        if (mode == Mode.Equal) {
+                            Box(Modifier.width(64.dp).height(38.dp).clip(RoundedCornerShape(12.dp)).background(if (on) c.ink else c.card)
+                                .pressable { if (on) people.remove(m.id) else people.add(m.id); h.tick() }, contentAlignment = Alignment.Center) {
+                                if (on) Icon(Ico.Check, "Included", tint = c.bg, modifier = Modifier.size(18.dp))
+                            }
+                        } else {
+                            MiniField(inputs[m.id].orEmpty(), { inputs[m.id] = it }, when (mode) { Mode.Percent -> "%"; Mode.Shares -> "×"; else -> "" })
+                        }
+                        Text(shares[m.id]?.let { Money.format(it, true) } ?: "—", Modifier.width(76.dp), textAlign = TextAlign.End,
+                            fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (on) c.ink else c.ink2, fontFamily = MaterialTheme.typography.labelLarge.fontFamily)
+                    }
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
+                }
+            }
+        }
+        Column(Modifier.padding(20.dp, 10.dp, 20.dp, 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val (msg, col) = when (out) {
+                is ExpenseForm.Out.Ok -> "Adds up to ${Money.format(out.amount, true)}. All good." to c.owed
+                is ExpenseForm.Out.Err -> out.msg to (if (total == 0L) c.ink2 else c.owe)
+            }
+            Text(msg, Modifier.fillMaxWidth(), textAlign = TextAlign.Center, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = col,
+                fontFamily = MaterialTheme.typography.labelLarge.fontFamily)
+            BigButton("Done") { onDone() }
+        }
     }
 }
 
 @Composable
 private fun MiniField(value: String, onChange: (String) -> Unit, suffix: String) {
     val c = Tabby.c
-    Row(Modifier.width(96.dp).clip(RoundedCornerShape(12.dp)).background(c.card).padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.width(80.dp).clip(RoundedCornerShape(12.dp)).background(c.card).padding(horizontal = 10.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
         BasicTextField(value, { v -> if (v.isEmpty() || Regex("""^\d{0,9}(\.\d{0,2})?$""").matches(v)) onChange(v) }, Modifier.weight(1f),
-            textStyle = MaterialTheme.typography.titleSmall.copy(color = c.ink, textAlign = TextAlign.End), singleLine = true,
+            textStyle = MaterialTheme.typography.titleSmall.copy(color = c.ink, textAlign = TextAlign.End, fontWeight = FontWeight.Medium), singleLine = true,
             cursorBrush = SolidColor(c.brand), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-        Spacer(Modifier.width(4.dp))
-        Text(suffix, style = MaterialTheme.typography.labelMedium, color = c.ink2)
+        if (suffix.isNotEmpty()) { Spacer(Modifier.width(2.dp)); Text(suffix, style = MaterialTheme.typography.labelMedium, color = c.ink2) }
     }
 }

@@ -25,20 +25,20 @@ data class TabbyColors(
     val bg: Color, val card: Color, val ink: Color, val ink2: Color, val line: Color,
     val brand: Color, val onBrand: Color, val brandSoft: Color, val brandText: Color,
     val owed: Color, val owedSoft: Color, val owe: Color, val oweSoft: Color, val field: Color,
-    val dark: Boolean,
+    val mute: Color, val dark: Boolean,
 )
 
 val Light = TabbyColors(
     bg = Color(0xFFFFFFFF), card = Color(0xFFF7F5F2), ink = Color(0xFF1C1B1A), ink2 = Color(0xFF6B6863), line = Color(0xFFECEAE6),
     brand = Color(0xFFF2683C), onBrand = Color(0xFF1C1B1A), brandSoft = Color(0xFFFFEDE4), brandText = Color(0xFFC94F24),
     owed = Color(0xFF11795B), owedSoft = Color(0xFFE6F3EE), owe = Color(0xFFC2410C), oweSoft = Color(0xFFFDEBE3), field = Color(0xFFE3E0DB),
-    dark = false,
+    mute = Color(0xFFDAD6D0), dark = false,
 )
 val Dark = TabbyColors(
     bg = Color(0xFF141312), card = Color(0xFF1F1D1B), ink = Color(0xFFF4F1EC), ink2 = Color(0xFFA8A39C), line = Color(0xFF2A2826),
     brand = Color(0xFFF2683C), onBrand = Color(0xFF1C1B1A), brandSoft = Color(0xFF3A2218), brandText = Color(0xFFFF8A5C),
     owed = Color(0xFF4CC49A), owedSoft = Color(0xFF17342A), owe = Color(0xFFFF8A5C), oweSoft = Color(0xFF3A2218), field = Color(0xFF3A3734),
-    dark = true,
+    mute = Color(0xFF45413D), dark = true,
 )
 
 val LocalTabby = staticCompositionLocalOf { Light }

@@ -100,7 +100,7 @@ fun TabbyRoot(pendingLink: String?, consumedLink: () -> Unit) {
             val tabs = route in setOf(Routes.HOME, Routes.GROUPS, Routes.ACTIVITY, Routes.YOU)
             Box(Modifier.fillMaxSize().background(Tabby.c.bg)) {
                 NavHost(
-                    nav, start, Modifier.fillMaxSize().statusBarsPadding().padding(bottom = if (tabs) 0.dp else 0.dp),
+                    nav, start, Modifier.fillMaxSize().then(if (route == Routes.GROUP) Modifier else Modifier.statusBarsPadding()),
                     enterTransition = { fadeIn(tween(220)) + slideInHorizontally(tween(260)) { it / 8 } },
                     exitTransition = { fadeOut(tween(160)) },
                     popEnterTransition = { fadeIn(tween(220)) },
@@ -135,13 +135,13 @@ private fun BottomBar(nav: NavHostController, route: String?) {
     fun go(r: String) { if (route != r) nav.navigate(r) { popUpTo(Routes.HOME) { saveState = true }; launchSingleTop = true; restoreState = true } }
     Column(Modifier.fillMaxWidth().background(c.bg).navigationBarsPadding()) {
         HorizontalDivider(color = c.line)
-        Row(Modifier.fillMaxWidth().height(68.dp).padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.Top) {
-            Tab(Icons.Rounded.Home, "Home", route == Routes.HOME) { go(Routes.HOME) }
-            Tab(Icons.Rounded.Groups, "Groups", route == Routes.GROUPS) { go(Routes.GROUPS) }
-            Box(Modifier.offset(y = (-22).dp).size(58.dp).clip(RoundedCornerShape(22.dp)).background(c.brand).pressable { nav.navigate(Routes.add()) },
-                contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Add, "Add expense", tint = c.onBrand, modifier = Modifier.size(28.dp)) }
-            Tab(Icons.Rounded.ShowChart, "Activity", route == Routes.ACTIVITY) { go(Routes.ACTIVITY) }
-            Tab(Icons.Rounded.Person, "You", route == Routes.YOU) { go(Routes.YOU) }
+        Row(Modifier.fillMaxWidth().height(64.dp).padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.Top) {
+            Tab(Ico.Home, "Home", route == Routes.HOME) { go(Routes.HOME) }
+            Tab(Ico.Groups, "Groups", route == Routes.GROUPS) { go(Routes.GROUPS) }
+            Box(Modifier.offset(y = (-26).dp).size(58.dp).clip(RoundedCornerShape(22.dp)).background(c.brand).pressable { nav.navigate(Routes.add()) },
+                contentAlignment = Alignment.Center) { Icon(Ico.Plus, "Add expense", tint = c.onBrand, modifier = Modifier.size(26.dp)) }
+            Tab(Ico.Activity, "Activity", route == Routes.ACTIVITY) { go(Routes.ACTIVITY) }
+            Tab(Ico.Person, "You", route == Routes.YOU) { go(Routes.YOU) }
         }
     }
 }

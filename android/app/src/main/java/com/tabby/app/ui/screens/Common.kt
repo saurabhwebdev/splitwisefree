@@ -13,6 +13,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -55,17 +59,20 @@ import java.util.Locale
 fun Field(
     value: String, onChange: (String) -> Unit, label: String? = null, placeholder: String = "",
     modifier: Modifier = Modifier, keyboard: KeyboardType = KeyboardType.Text, error: String? = null, singleLine: Boolean = true,
+    filled: Boolean = false, big: Boolean = false,
 ) {
     val c = Tabby.c
     var focused by remember { mutableStateOf(false) }
     Column(modifier.fillMaxWidth()) {
         if (label != null) { Text(label, style = MaterialTheme.typography.labelMedium, color = c.ink2); Spacer(Modifier.height(6.dp)) }
-        val ring = when { error != null -> c.owe; focused -> c.brand; else -> c.card }
-        Box(Modifier.fillMaxWidth().background(c.card, RoundedCornerShape(16.dp)).border(1.5.dp, ring, RoundedCornerShape(16.dp))
-            .padding(horizontal = 16.dp, vertical = 14.dp)) {
-            if (value.isEmpty()) Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = c.ink2)
+        val ring = when { error != null -> c.owe; focused -> c.brand; else -> c.field }
+        val style = MaterialTheme.typography.bodyLarge.copy(fontSize = if (big) 17.sp else 16.sp, fontWeight = FontWeight.Medium)
+        Box(Modifier.fillMaxWidth().heightIn(min = if (big) 52.dp else 50.dp).background(if (filled) c.card else c.bg, RoundedCornerShape(16.dp))
+            .border(if (focused || error != null) 1.5.dp else 1.dp, ring, RoundedCornerShape(16.dp))
+            .padding(horizontal = if (big) 18.dp else 16.dp, vertical = 13.dp), contentAlignment = Alignment.CenterStart) {
+            if (value.isEmpty()) Text(placeholder, style = style, color = c.ink2.copy(alpha = 0.7f))
             BasicTextField(value, onChange, Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = c.ink), singleLine = singleLine,
+                textStyle = style.copy(color = c.ink), singleLine = singleLine,
                 cursorBrush = SolidColor(c.brand), keyboardOptions = KeyboardOptions(keyboardType = keyboard))
         }
         if (error != null) { Spacer(Modifier.height(4.dp)); Text(error, style = MaterialTheme.typography.bodySmall, color = c.owe) }
@@ -74,7 +81,7 @@ fun Field(
 
 /** A crisp black-on-white QR code for a link or UPI address. */
 fun qr(text: String, px: Int = 640): ImageBitmap {
-    val m = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, px, px, mapOf(EncodeHintType.MARGIN to 1))
+    val m = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, px, px, mapOf(EncodeHintType.MARGIN to 1, EncodeHintType.ERROR_CORRECTION to com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.H))
     val pixels = IntArray(px * px) { i -> if (m[i % px, i / px]) 0xFF1C1B1A.toInt() else 0xFFFFFFFF.toInt() }
     return Bitmap.createBitmap(pixels, px, px, Bitmap.Config.ARGB_8888).asImageBitmap()
 }
@@ -82,11 +89,7 @@ fun qr(text: String, px: Int = 640): ImageBitmap {
 val categories = listOf("food" to "Food", "travel" to "Travel", "stay" to "Stay", "drinks" to "Drinks",
     "shopping" to "Shopping", "bills" to "Bills", "home" to "Home", "other" to "Other")
 
-fun categoryIcon(cat: String): ImageVector = when (cat) {
-    "food" -> Icons.Rounded.Restaurant; "travel" -> Icons.Rounded.DirectionsCar; "stay" -> Icons.Rounded.Hotel
-    "drinks" -> Icons.Rounded.LocalBar; "shopping" -> Icons.Rounded.ShoppingBag; "bills" -> Icons.Rounded.Bolt
-    "home" -> Icons.Rounded.Home; else -> Icons.Rounded.Receipt
-}
+fun categoryIcon(cat: String): ImageVector = com.tabby.app.ui.Ico.forCategory(cat)
 
 fun dayLabel(at: Long, now: Long = System.currentTimeMillis()): String {
     val a = Calendar.getInstance().apply { timeInMillis = at }; val n = Calendar.getInstance().apply { timeInMillis = now }

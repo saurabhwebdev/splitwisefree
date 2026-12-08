@@ -1,6 +1,5 @@
 package com.tabby.app.ui.screens
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -18,9 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.NotificationsNone
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,10 +27,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
-import com.tabby.app.core.Ledger
 import com.tabby.app.core.Money
 import com.tabby.app.data.FriendView
 import com.tabby.app.data.GroupView
@@ -41,14 +39,11 @@ import com.tabby.app.data.SyncStatus
 import com.tabby.app.ui.AppViewModel
 import com.tabby.app.ui.Avatar
 import com.tabby.app.ui.BigButton
-import com.tabby.app.ui.Card
 import com.tabby.app.ui.CatMark
 import com.tabby.app.ui.EmptyState
-import com.tabby.app.ui.IconTile
-import com.tabby.app.ui.NetAmount
 import com.tabby.app.ui.Pill
 import com.tabby.app.ui.Routes
-import com.tabby.app.ui.SectionLabel
+import com.tabby.app.ui.initials
 import com.tabby.app.ui.pressable
 import com.tabby.app.ui.theme.Tabby
 
@@ -63,37 +58,47 @@ fun HomeScreen(vm: AppViewModel, nav: NavController) {
     val friends = vm.repo.friends(gs)
     val owed = friends.filter { it.net > 0 }.sumOf { it.net }
     val owe = -friends.filter { it.net < 0 }.sumOf { it.net }
+    val newest = gs.maxByOrNull { g -> g.state.expenses.maxOfOrNull { it.at } ?: g.createdAt }
 
     PullToRefreshBox(sync == SyncStatus.Syncing, onRefresh = { vm.refresh() }, Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 120.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 120.dp)) {
             item {
-                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    CatMark(Modifier.size(36.dp))
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("Hi, ${profile.name.substringBefore(' ').ifBlank { "there" }}", style = MaterialTheme.typography.titleLarge, color = c.ink)
-                        SyncLine(sync)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    CatMark(Modifier.size(34.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text("Hi, ${profile.name.substringBefore(' ').ifBlank { "there" }}", Modifier.weight(1f),
+                        style = MaterialTheme.typography.headlineSmall, color = c.ink, maxLines = 1)
+                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(16.dp)).background(c.card).pressable { nav.navigate(Routes.YOU) { launchSingleTop = true } },
+                        contentAlignment = Alignment.Center) {
+                        Text(initials(profile.name.ifBlank { "You" }), color = c.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                            fontFamily = MaterialTheme.typography.labelLarge.fontFamily)
                     }
-                    IconTile(Icons.Rounded.NotificationsNone, "Notifications", { nav.navigate(Routes.NOTIFY) })
                 }
+                Spacer(Modifier.height(20.dp))
             }
-            item { BalanceCard(owed - owe, owed, owe) }
-            if (groups != null && gs.isEmpty()) {
-                item {
+            item { BalanceCard(owed - owe, owed, owe); Spacer(Modifier.height(20.dp)) }
+            when {
+                groups == null -> {}
+                gs.isEmpty() -> item {
                     EmptyState("No tabs yet", "Start a group for a trip, a flat or a dinner, then share the link with friends.")
                     BigButton("Start a group") { nav.navigate(Routes.GROUPS) }
                     Spacer(Modifier.height(10.dp))
                     BigButton("I have an invite link", primary = false) { nav.navigate(Routes.join()) }
                 }
-            } else if (groups != null && friends.isEmpty()) {
-                item {
-                    EmptyState("Bring your friends in", "Share ${gs.first().name}'s invite link. Balances show up here once they join.")
-                    BigButton("Invite to ${gs.first().name}") { nav.navigate(Routes.invite(gs.first().id)) }
+                else -> {
+                    item {
+                        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Friends", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, color = c.ink)
+                            if (newest != null) Text("Invite", Modifier.clip(RoundedCornerShape(8.dp)).pressable { nav.navigate(Routes.invite(newest.id)) }.padding(4.dp),
+                                color = c.brandText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = MaterialTheme.typography.labelLarge.fontFamily)
+                        }
+                    }
+                    if (friends.isEmpty() && newest != null) item {
+                        Text("Nobody else in ${newest.name} yet. Share the invite link and their balances show up here.",
+                            Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.bodyMedium, color = c.ink2)
+                    }
+                    items(friends, key = { it.id }) { f -> FriendRow(f) { openFriend(nav, gs, profile.id, f) } }
                 }
-            } else if (friends.isNotEmpty()) {
-                item { SectionLabel("Friends", Modifier.padding(top = 8.dp)) }
-                items(friends, key = { it.id }) { f -> FriendRow(f) { openFriend(nav, gs, vm.profile.value.id, f) } }
             }
         }
     }
@@ -101,46 +106,25 @@ fun HomeScreen(vm: AppViewModel, nav: NavController) {
 
 private fun openFriend(nav: NavController, gs: List<GroupView>, me: String, f: FriendView) {
     // Settle in the group where we have the biggest open balance; else just open a shared group.
-    val pick = gs.filter { g -> g.state.members.any { it.id == f.id } }.maxByOrNull { g ->
-        kotlin.math.abs(Ledger.between(me, g.state.expenses.map { Ledger.Expense(it.paidBy, it.shares) },
-            g.state.payments.filter { it.confirmed }.map { Ledger.Payment(it.from, it.to, it.amount) })[f.id] ?: 0L)
-    } ?: return
+    val pick = gs.filter { g -> g.state.members.any { it.id == f.id } }
+        .maxByOrNull { g -> kotlin.math.abs(com.tabby.app.data.friendsOf(me, listOf(g)).firstOrNull { it.id == f.id }?.net ?: 0L) } ?: return
     nav.navigate(if (f.net != 0L) Routes.settle(pick.id, f.id) else Routes.group(pick.id))
-}
-
-@Composable
-fun SyncLine(s: SyncStatus) {
-    val c = Tabby.c
-    val (dot, text) = when (s) {
-        SyncStatus.Syncing -> c.brand to "Syncing…"
-        SyncStatus.Synced -> c.owed to "All synced, end-to-end encrypted"
-        SyncStatus.Offline -> c.ink2 to "Offline. Changes are saved on this phone"
-        SyncStatus.Idle -> c.ink2 to "On this phone"
-    }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(7.dp).clip(CircleShape).background(dot))
-        Spacer(Modifier.width(6.dp))
-        Text(text, style = MaterialTheme.typography.bodySmall, color = c.ink2)
-    }
 }
 
 @Composable
 private fun BalanceCard(net: Long, owed: Long, owe: Long) {
     val c = Tabby.c
     val shown by animateIntAsState((net / 100).toInt(), tween(700), label = "net")
-    // Ink card in light mode; a raised warm card in dark mode so it never flips to a bright block.
-    val onCard = if (c.dark) c.ink else c.bg
-    Card(Modifier.fillMaxWidth().animateContentSize(), bg = if (c.dark) c.card else c.ink, radius = 28.dp) {
-        Column(Modifier.padding(22.dp)) {
-            Text(if (net >= 0) "Overall, you are owed" else "Overall, you owe", style = MaterialTheme.typography.labelMedium, color = onCard.copy(alpha = 0.7f))
-            Spacer(Modifier.height(6.dp))
-            Text(Money.format(kotlin.math.abs(shown.toLong()) * 100, true), style = MaterialTheme.typography.displayMedium,
-                color = if (net >= 0) (if (c.dark) c.owed else c.owedSoft) else c.brand)
-            Spacer(Modifier.height(14.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Pill("Owed ${Money.format(owed, true)}", c.owed.copy(alpha = 0.22f), if (c.dark) c.owed else c.owedSoft)
-                Pill("You owe ${Money.format(owe, true)}", c.brand.copy(alpha = 0.22f), c.brand)
-            }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(c.card).padding(24.dp)) {
+        Text(when { net > 0 -> "Overall, you are owed"; net < 0 -> "Overall, you owe"; else -> "You're all square" },
+            fontSize = 14.sp, fontWeight = FontWeight.Medium, color = c.ink2, fontFamily = MaterialTheme.typography.labelLarge.fontFamily)
+        Spacer(Modifier.height(6.dp))
+        Text(Money.format(kotlin.math.abs(shown.toLong()) * 100, true), style = MaterialTheme.typography.displayMedium,
+            color = when { net > 0 -> c.owed; net < 0 -> c.owe; else -> c.ink })
+        Spacer(Modifier.height(16.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Pill("you get ${Money.format(owed, true)}", c.owedSoft, c.owed)
+            Pill("you owe ${Money.format(owe, true)}", c.oweSoft, c.owe)
         }
     }
 }
@@ -148,16 +132,19 @@ private fun BalanceCard(net: Long, owed: Long, owe: Long) {
 @Composable
 fun FriendRow(f: FriendView, onClick: () -> Unit) {
     val c = Tabby.c
-    Row(Modifier.fillMaxWidth().pressable(onClick = onClick).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    val where = f.groups.distinct().let { if (it.size == 1) it[0] else "${it.size} groups" }
+    Row(Modifier.fillMaxWidth().pressable(onClick = onClick).padding(horizontal = 4.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Avatar(f.name, f.id)
-        Spacer(Modifier.width(14.dp))
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(f.name, style = MaterialTheme.typography.titleMedium, color = c.ink)
-            Text(f.groups.distinct().joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = c.ink2, maxLines = 1)
+            Text(f.name, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = c.ink, fontFamily = MaterialTheme.typography.bodyLarge.fontFamily, maxLines = 1)
+            Text(when { f.net > 0 -> "owes you · $where"; f.net < 0 -> "you owe · $where"; else -> "all square" },
+                style = MaterialTheme.typography.bodySmall, color = c.ink2, maxLines = 1)
         }
-        Column(horizontalAlignment = Alignment.End) {
-            NetAmount(f.net)
-            if (f.net != 0L) Text(if (f.net > 0) "owes you" else "you owe", style = MaterialTheme.typography.labelSmall, color = c.ink2)
+        when {
+            f.net > 0 -> Text("+" + Money.format(f.net, true), color = c.owed, style = MaterialTheme.typography.titleMedium)
+            f.net < 0 -> Text(Money.format(f.net, true), color = c.owe, style = MaterialTheme.typography.titleMedium)
+            else -> Text("settled", color = c.ink2, fontSize = 14.sp, fontWeight = FontWeight.Medium, fontFamily = MaterialTheme.typography.labelLarge.fontFamily)
         }
     }
 }

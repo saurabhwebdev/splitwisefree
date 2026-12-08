@@ -5,54 +5,48 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowForward
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
-import com.tabby.app.core.Ledger
 import com.tabby.app.core.Money
 import com.tabby.app.core.Upi
 import com.tabby.app.ui.AppViewModel
 import com.tabby.app.ui.Avatar
 import com.tabby.app.ui.BigButton
-import com.tabby.app.ui.Card
-import com.tabby.app.ui.Pill
+import com.tabby.app.ui.Ico
 import com.tabby.app.ui.TopBar
+import com.tabby.app.ui.pressable
 import com.tabby.app.ui.rememberHaptics
 import com.tabby.app.ui.theme.Tabby
+
+private enum class How { Upi, Qr, Cash }
 
 /** Free UPI settle-up: open any UPI app with the amount filled in, or show a QR. People confirm; no gateway. */
 @Composable
@@ -66,76 +60,126 @@ fun SettleScreen(vm: AppViewModel, nav: NavController, group: String, friend: St
     val s = g.state
     val me = profile.id
     val other = s.members.firstOrNull { it.id == friend } ?: return
-    val pair = Ledger.between(me, s.expenses.map { Ledger.Expense(it.paidBy, it.shares) },
-        s.payments.filter { it.confirmed }.map { Ledger.Payment(it.from, it.to, it.amount) })[friend] ?: 0L
+    // The same simplified plan the group page and Home show, so the amounts always match.
+    val pair = com.tabby.app.data.friendsOf(me, listOf(g)).firstOrNull { it.id == friend }?.net ?: 0L
     val iPay = pair < 0
-    var amountText by rememberSaveable(pair) { mutableStateOf(Money.format(kotlin.math.abs(pair)).removePrefix("₹").replace(",", "")) }
+    val first = other.name.substringBefore(' ')
+    var amountText by rememberSaveable(pair) { mutableStateOf(Money.format(kotlin.math.abs(pair)).removePrefix("₹").replace(",", "").removeSuffix(".00")) }
     var utr by rememberSaveable { mutableStateOf("") }
     var hint by remember { mutableStateOf<String?>(null) }
     val amount = Money.parse(amountText) ?: 0L
     val payee = if (iPay) other.upi else profile.upi.ifBlank { null }
     val payeeName = if (iPay) other.name else profile.name
     val link = payee?.takeIf { Upi.isValidVpa(it) && amount > 0 }?.let { Upi.payLink(it, payeeName, amount, "Tabby · ${g.name}") }
+    var how by rememberSaveable { mutableStateOf(if (link != null && iPay) How.Upi else if (link != null) How.Qr else How.Cash) }
+    val shared = s.expenses.count { e -> (e.paidBy == me && friend in e.shares) || (e.paidBy == friend && me in e.shares) }
 
     val upiApp = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         hint = when (val res = Upi.parseResult(r.data?.getStringExtra("response"))) {
-            is Upi.Result.Success -> { if (res.txnId.isNotBlank()) utr = res.txnId; h.confirm(); "Your UPI app says it went through. Tap Mark as paid." }
+            is Upi.Result.Success -> { if (res.txnId.isNotBlank()) utr = res.txnId; h.confirm(); "Your UPI app says it went through. Tap Mark as paid so $first can confirm." }
             Upi.Result.Failed -> { h.reject(); "Your UPI app says it failed. Nothing was recorded." }
             Upi.Result.Unknown -> "Back from UPI. If the money left your account, tap Mark as paid."
         }
     }
-
     fun done(msg: String) { h.confirm(); ctx.toast(msg); nav.popBackStack() }
+    fun markPaid() { vm.launch { vm.repo.recordPayment(group, me, friend, amount, utr.ifBlank { null }) }; done("Sent. $first will confirm they got it.") }
+    fun gotPaid() {
+        // I'm the payee, so I can confirm straight away.
+        vm.launch { vm.repo.confirmPayment(group, vm.repo.recordPayment(group, friend, me, amount, null)) }
+        done("Recorded. You're square.")
+    }
 
-    Column(Modifier.fillMaxSize()) {
-        TopBar("Settle up", g.name, onBack = { nav.popBackStack() })
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Avatar(if (iPay) profile.name else other.name, if (iPay) me else other.id, size = 56.dp, radius = 20.dp)
-                Icon(Icons.Rounded.ArrowForward, null, tint = c.ink2, modifier = Modifier.padding(horizontal = 14.dp))
-                Avatar(if (iPay) other.name else profile.name, if (iPay) other.id else me, size = 56.dp, radius = 20.dp)
+    Column(Modifier.fillMaxSize().imePadding().navigationBarsPadding()) {
+        TopBar("Settle up", onBack = { nav.popBackStack() })
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(c.card).padding(horizontal = 20.dp, vertical = 22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Avatar(if (iPay) profile.name else other.name, if (iPay) me else other.id, size = 64.dp, radius = 22.dp)
+                    DashedArrow(Modifier.padding(horizontal = 16.dp))
+                    Avatar(if (iPay) other.name else profile.name, if (iPay) other.id else me, size = 64.dp, radius = 22.dp)
+                }
+                Text(when { pair == 0L -> "You and $first are square"; iPay -> "You pay $first"; else -> "$first pays you" },
+                    style = MaterialTheme.typography.bodyLarge, color = c.ink2)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("₹", fontSize = 40.sp, fontWeight = FontWeight.Bold, color = c.ink, fontFamily = MaterialTheme.typography.displayLarge.fontFamily)
+                    BasicTextField(amountText, { v -> if (v.isEmpty() || Money.parse(v) != null) amountText = v.take(9) },
+                        Modifier.width(IntrinsicSize.Min).widthIn(min = 40.dp),
+                        textStyle = MaterialTheme.typography.displayLarge.copy(color = c.ink, textAlign = TextAlign.Start),
+                        singleLine = true, cursorBrush = SolidColor(c.brand), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                }
+                Text("Covers ${g.name}" + if (shared > 1) " · 1 payment instead of $shared" else "",
+                    Modifier.clip(CircleShape).background(c.bg).padding(horizontal = 12.dp, vertical = 7.dp), fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium, color = c.ink2, fontFamily = MaterialTheme.typography.labelLarge.fontFamily)
             }
-            Text(when { pair == 0L -> "You and ${other.name} are square"; iPay -> "You pay ${other.name}"; else -> "${other.name} pays you" },
-                style = MaterialTheme.typography.headlineSmall, color = c.ink, textAlign = TextAlign.Center)
-            Field(amountText, { v -> if (v.isEmpty() || Money.parse(v) != null) amountText = v }, keyboard = KeyboardType.Decimal, modifier = Modifier.width(200.dp))
-
-            if (hint != null) Card(Modifier.fillMaxWidth(), bg = c.brandSoft) { Text(hint!!, Modifier.padding(14.dp), color = c.ink, style = MaterialTheme.typography.bodyMedium) }
-
-            if (link != null) {
-                Card(Modifier.fillMaxWidth(), bg = c.card) {
-                    Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Image(remember(link) { qr(link) }, "UPI QR code", Modifier.size(200.dp).clip(RoundedCornerShape(16.dp)))
-                        Spacer(Modifier.height(10.dp))
-                        Pill(payee!!, c.bg, c.ink)
-                        Spacer(Modifier.height(6.dp))
-                        Text(if (iPay) "Scan with any UPI app, or tap the button below" else "Ask ${other.name} to scan this with any UPI app",
-                            style = MaterialTheme.typography.bodySmall, color = c.ink2, textAlign = TextAlign.Center)
+            AnimatedVisibility(hint != null) {
+                Text(hint.orEmpty(), Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.brandSoft).padding(14.dp),
+                    color = c.ink, style = MaterialTheme.typography.bodyMedium)
+            }
+            if (pair != 0L) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(if (iPay) "How did you pay?" else "How is $first paying?", style = MaterialTheme.typography.labelMedium, color = c.ink2)
+                if (iPay) Option(Ico.Phone, "UPI app", if (other.upi != null) "BHIM, GPay, PhonePe… to ${other.upi}" else "$first hasn't added a UPI ID yet",
+                    how == How.Upi, enabled = link != null, brand = true) { how = How.Upi }
+                Option(Ico.Qr, if (iPay) "Show $first's UPI QR" else "Show my UPI QR",
+                    if (link != null) "Scan from any UPI app" else if (iPay) "Needs $first's UPI ID" else "Add your UPI ID under You first",
+                    how == How.Qr, enabled = link != null) { how = How.Qr }
+                AnimatedVisibility(how == How.Qr && link != null) {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Image(remember(link) { qr(link!!) }, "UPI QR code", Modifier.size(200.dp).clip(RoundedCornerShape(20.dp)).background(c.bg))
                     }
                 }
-            } else if (pair != 0L) {
-                Text(if (iPay) "${other.name} hasn't added a UPI ID yet. Pay them any way you like, then mark it paid."
-                    else "Add your UPI ID under You so ${other.name} can pay you in one tap.",
-                    style = MaterialTheme.typography.bodyMedium, color = c.ink2, textAlign = TextAlign.Center)
+                Option(Ico.Cash, "Cash or other", null, how == How.Cash) { how = How.Cash }
             }
-            if (iPay) Field(utr, { utr = it.take(30) }, label = "UPI reference (optional)", placeholder = "12-digit UTR from your UPI app")
-            Spacer(Modifier.height(8.dp))
         }
-        Column(Modifier.navigationBarsPadding().padding(20.dp, 8.dp, 20.dp, 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (iPay && link != null) BigButton("Pay ${Money.format(amount, true)} with UPI") {
-                try { upiApp.launch(Intent(Intent.ACTION_VIEW, Uri.parse(link))) } catch (_: ActivityNotFoundException) { h.reject(); ctx.toast("No UPI app found on this phone") }
-            }
-            if (iPay) BigButton("Mark as paid", primary = link == null, enabled = amount > 0) {
-                vm.launch { vm.repo.recordPayment(group, me, friend, amount, utr.ifBlank { null }) }
-                done("Sent. ${other.name} will confirm they got it.")
-            }
-            if (!iPay && pair != 0L) BigButton("${other.name} paid me ${Money.format(amount, true)}", enabled = amount > 0) {
-                vm.launch {
-                    // I'm the payee, so I can confirm straight away.
-                    vm.repo.confirmPayment(group, vm.repo.recordPayment(group, friend, me, amount, null))
+        Column(Modifier.padding(20.dp, 8.dp, 20.dp, 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Free, straight bank to bank. Tabby never touches your money.", Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.bodySmall, color = c.ink2)
+            when {
+                pair == 0L -> BigButton("Done") { nav.popBackStack() }
+                iPay && how == How.Upi && link != null -> {
+                    BigButton("Pay ${Money.format(amount, true)} with UPI") {
+                        try { upiApp.launch(Intent(Intent.ACTION_VIEW, Uri.parse(link))) } catch (_: ActivityNotFoundException) { h.reject(); ctx.toast("No UPI app found on this phone") }
+                    }
+                    Text("Already paid? Mark as paid", Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).pressable(enabled = amount > 0) { markPaid() }.padding(6.dp),
+                        textAlign = TextAlign.Center, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = c.ink, textDecoration = TextDecoration.Underline,
+                        fontFamily = MaterialTheme.typography.labelLarge.fontFamily)
                 }
-                done("Recorded. You're square.")
+                iPay -> BigButton("Mark ${Money.format(amount, true)} as paid", enabled = amount > 0) { markPaid() }
+                else -> BigButton("$first paid me ${Money.format(amount, true)}", enabled = amount > 0) { gotPaid() }
             }
         }
+    }
+}
+
+@Composable
+private fun Option(icon: ImageVector, title: String, sub: String?, selected: Boolean, enabled: Boolean = true, brand: Boolean = false, onClick: () -> Unit) {
+    val c = Tabby.c
+    val h = rememberHaptics()
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+        .border(if (selected) 2.dp else 1.dp, if (selected) c.ink else c.field, RoundedCornerShape(20.dp))
+        .pressable(enabled = enabled) { h.tick(); onClick() }.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(if (brand && enabled) c.brandSoft else c.card), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = if (enabled) (if (brand) c.brandText else c.ink) else c.ink2, modifier = Modifier.size(20.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 16.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, color = if (enabled) c.ink else c.ink2,
+                fontFamily = MaterialTheme.typography.labelLarge.fontFamily)
+            if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall, color = c.ink2, maxLines = 1)
+        }
+        if (selected) Icon(Ico.Check, "Selected", tint = c.ink, modifier = Modifier.size(22.dp))
+    }
+}
+
+@Composable
+private fun DashedArrow(modifier: Modifier) {
+    val c = Tabby.c
+    androidx.compose.foundation.Canvas(modifier.size(38.dp, 24.dp)) {
+        val k = size.width / 38f; val y = size.height / 2
+        val w = 1.9f * k * 1.2f
+        drawLine(c.ink2, androidx.compose.ui.geometry.Offset(3 * k, y), androidx.compose.ui.geometry.Offset(35 * k, y), w,
+            androidx.compose.ui.graphics.StrokeCap.Round, androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4 * k, 4 * k)))
+        drawLine(c.ink2, androidx.compose.ui.geometry.Offset(28 * k, y - 7 * k), androidx.compose.ui.geometry.Offset(35 * k, y), w, androidx.compose.ui.graphics.StrokeCap.Round)
+        drawLine(c.ink2, androidx.compose.ui.geometry.Offset(28 * k, y + 7 * k), androidx.compose.ui.geometry.Offset(35 * k, y), w, androidx.compose.ui.graphics.StrokeCap.Round)
     }
 }

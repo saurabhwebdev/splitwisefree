@@ -11,6 +11,8 @@ import androidx.compose.runtime.setValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.tabby.app.ui.TabbyRoot
 
+import kotlinx.coroutines.launch
+
 class MainActivity : ComponentActivity() {
     /** An invite link opened from outside (QR scan in the camera app, a chat message…). */
     private var pendingLink by mutableStateOf<String?>(null)
@@ -20,6 +22,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         pendingLink = intent?.linkOrNull()
+        if (BuildConfig.DEBUG && intent?.getBooleanExtra("seed", false) == true) {
+            val repo = (application as TabbyApp).repo
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch { repo.seedDemo() }
+        }
         setContent { TabbyRoot(pendingLink) { pendingLink = null } }
     }
 
