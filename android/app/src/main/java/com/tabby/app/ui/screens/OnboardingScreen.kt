@@ -57,7 +57,7 @@ fun OnboardingScreen(vm: AppViewModel, onDone: () -> Unit, onJoin: () -> Unit) {
                 }
             }
             AnimatedContent(step, transitionSpec = {
-                (slideInHorizontally(tween(300)) { it / 5 } + fadeIn()) togetherWith (slideOutHorizontally(tween(240)) { -it / 5 } + fadeOut())
+                fadeIn(tween(180)) togetherWith fadeOut(tween(120))
             }, label = "onboard") { s ->
                 Column(verticalArrangement = Arrangement.spacedBy(22.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

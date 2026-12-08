@@ -101,10 +101,10 @@ fun TabbyRoot(pendingLink: String?, consumedLink: () -> Unit) {
             Box(Modifier.fillMaxSize().background(Tabby.c.bg)) {
                 NavHost(
                     nav, start, Modifier.fillMaxSize().then(if (route == Routes.GROUP) Modifier else Modifier.statusBarsPadding()),
-                    enterTransition = { fadeIn(tween(220)) + slideInHorizontally(tween(260)) { it / 8 } },
-                    exitTransition = { fadeOut(tween(160)) },
-                    popEnterTransition = { fadeIn(tween(220)) },
-                    popExitTransition = { fadeOut(tween(160)) + slideOutHorizontally(tween(220)) { it / 8 } },
+                    enterTransition = { fadeIn(tween(180)) },
+                    exitTransition = { fadeOut(tween(120)) },
+                    popEnterTransition = { fadeIn(tween(180)) },
+                    popExitTransition = { fadeOut(tween(120)) },
                 ) {
                     composable(Routes.ONBOARD) { OnboardingScreen(vm, onDone = { nav.navigate(Routes.HOME) { popUpTo(Routes.ONBOARD) { inclusive = true } } }, onJoin = { nav.navigate(Routes.join()) }) }
                     composable(Routes.HOME) { HomeScreen(vm, nav) }
@@ -112,8 +112,7 @@ fun TabbyRoot(pendingLink: String?, consumedLink: () -> Unit) {
                     composable(Routes.ACTIVITY) { ActivityScreen(vm, nav) }
                     composable(Routes.YOU) { ProfileScreen(vm, nav) }
                     composable(Routes.GROUP) { GroupScreen(vm, nav, it.arguments?.getString("id").orEmpty()) }
-                    composable(Routes.ADD, enterTransition = { slideInVertically(tween(300)) { it / 3 } + fadeIn() }, exitTransition = { fadeOut() },
-                        popExitTransition = { slideOutVertically(tween(260)) { it / 3 } + fadeOut() }) {
+                    composable(Routes.ADD) {
                         AddExpenseScreen(vm, nav, it.arguments?.getString("group").orEmpty(), it.arguments?.getString("expense").orEmpty())
                     }
                     composable(Routes.SETTLE) { SettleScreen(vm, nav, it.arguments?.getString("group").orEmpty(), it.arguments?.getString("friend").orEmpty()) }

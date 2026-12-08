@@ -157,8 +157,7 @@ fun AddExpenseScreen(vm: AppViewModel, nav: NavController, group: String, expens
     BackHandler(splitOpen) { splitOpen = false }
 
     AnimatedContent(splitOpen, Modifier.fillMaxSize(), transitionSpec = {
-        if (targetState) (slideInHorizontally(tween(260)) { it / 3 } + fadeIn()) togetherWith fadeOut(tween(120))
-        else fadeIn(tween(200)) togetherWith (slideOutHorizontally(tween(220)) { it / 3 } + fadeOut())
+        fadeIn(tween(180)) togetherWith fadeOut(tween(120))
     }, label = "split") { open ->
         if (open) SplitPanel(
             total = Money.parse(amount) ?: 0L, title = title, me = me, members = members, paidBy = paidBy, onPaidBy = { paidBy = it; h.tick() },
