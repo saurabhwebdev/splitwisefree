@@ -1,0 +1,42 @@
+# OS / editors
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.iml
+*.swp
+
+# Android / Gradle
+.gradle/
+build/
+/local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.ap_
+*.dex
+output-metadata.json
+
+# Signing and secrets
+*.jks
+*.keystore
+keystore.properties
+google-services.json
+.env
+.env.*
+
+# Node / React Native (if used)
+node_modules/
+
+# Flutter / Dart (if used)
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+
+# Logs
+*.log
