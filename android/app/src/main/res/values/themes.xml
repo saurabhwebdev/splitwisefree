@@ -1,0 +1,17 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="marmalade">#F2683C</color>
+    <color name="cream">#FFF8F3</color>
+    <color name="ink">#1C1B1A</color>
+    <color name="paper">#FFFFFF</color>
+    <style name="Theme.Tabby" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/paper</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+    <style name="Theme.Tabby.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/marmalade</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_cat</item>
+        <item name="postSplashScreenTheme">@style/Theme.Tabby</item>
+    </style>
+</resources>
