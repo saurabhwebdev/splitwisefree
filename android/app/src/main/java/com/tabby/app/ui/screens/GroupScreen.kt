@@ -86,6 +86,10 @@ fun GroupScreen(vm: AppViewModel, nav: NavController, id: String) {
     val h = rememberHaptics()
     var leaving by remember { mutableStateOf(false) }
     var balances by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf(false) }
+    var adding by remember { mutableStateOf(false) }
+    var removing by remember { mutableStateOf<com.tabby.app.sync.Member?>(null) }
+    var payToDelete by remember { mutableStateOf<Payment?>(null) }
 
     if (groups != null && g == null) { LaunchedEffect(Unit) { nav.popBackStack() }; return }
     if (g == null) return
@@ -113,7 +117,7 @@ fun GroupScreen(vm: AppViewModel, nav: NavController, id: String) {
                         IconTile(Ico.PersonAdd, "Invite people", { nav.navigate(Routes.invite(id)) }, bg = c.bg)
                     }
                     Column {
-                        Text(g.name, style = MaterialTheme.typography.headlineLarge, color = c.ink)
+                        Text(g.name, Modifier.pressable { renaming = true }, style = MaterialTheme.typography.headlineLarge, color = c.ink)
                         Spacer(Modifier.height(4.dp))
                         Text(buildAnnotatedString {
                             when {
@@ -156,11 +160,11 @@ fun GroupScreen(vm: AppViewModel, nav: NavController, id: String) {
                                 scope.launch {
                                     val r = snack.showSnackbar("Deleted ${item.title}", "Undo", duration = SnackbarDuration.Short)
                                     if (r == SnackbarResult.ActionPerformed) vm.launch {
-                                        vm.repo.saveExpense(id, null, item.title, item.amount, item.paidBy, item.shares, item.category)
+                                        vm.repo.saveExpense(id, null, item.title, item.amount, item.paidBy, item.shares, item.category, item.at)
                                     }
                                 }
                             }
-                            is Payment -> PaymentBanner(item, s, me)
+                            is Payment -> PaymentBanner(item, s, me) { if (me == item.from || me == item.to) payToDelete = item }
                         }
                     }
                 }
@@ -185,12 +189,26 @@ fun GroupScreen(vm: AppViewModel, nav: NavController, id: String) {
             val net = s.net()
             s.members.forEach { m ->
                 val v = net[m.id] ?: 0L
-                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                    .pressable(enabled = m.id != me) { removing = m }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Avatar(m.name, m.id, size = 40.dp, radius = 14.dp)
                     Spacer(Modifier.width(12.dp))
-                    Text(if (m.id == me) "You" else m.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = c.ink)
+                    Column(Modifier.weight(1f)) {
+                        Text(if (m.id == me) "You" else m.name, style = MaterialTheme.typography.titleSmall, color = c.ink)
+                        if (m.guest) Text("Not on Tabby", style = MaterialTheme.typography.bodySmall, color = c.ink2)
+                    }
                     Text(when { v > 0 -> "gets back ${Money.format(v, true)}"; v < 0 -> "owes ${Money.format(-v, true)}"; else -> "all square" },
                         style = MaterialTheme.typography.titleSmall, color = when { v > 0 -> c.owed; v < 0 -> c.owe; else -> c.ink2 })
+                }
+            }
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).pressable { adding = true }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(c.card), contentAlignment = Alignment.Center) {
+                    Icon(Ico.Plus, null, tint = c.ink, modifier = Modifier.size(20.dp))
+                }
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text("Add someone by name", style = MaterialTheme.typography.titleSmall, color = c.ink)
+                    Text("For people who aren't on Tabby yet", style = MaterialTheme.typography.bodySmall, color = c.ink2)
                 }
             }
             if (mine.isNotEmpty()) {
@@ -207,6 +225,31 @@ fun GroupScreen(vm: AppViewModel, nav: NavController, id: String) {
                 }
             } else Text("Nothing to settle for you here.", style = MaterialTheme.typography.bodyMedium, color = c.ink2)
         }
+    }
+
+    if (renaming) EditDialog("Group name", g.name, "Group name", { it.isNotBlank() }, null, { renaming = false }) { v ->
+        h.confirm(); vm.launch { vm.repo.renameGroup(id, v) }
+    }
+    if (adding) EditDialog("Add someone", "", "Their name", { it.isNotBlank() }, null, { adding = false }) { v ->
+        h.confirm(); vm.launch { vm.repo.addPerson(id, v) }
+    }
+    removing?.let { m ->
+        val settled = (s.net()[m.id] ?: 0L) == 0L
+        AlertDialog({ removing = null }, containerColor = c.bg, shape = RoundedCornerShape(28.dp),
+            title = { Text(if (settled) "Remove ${m.name}?" else "${m.name} isn't settled up", color = c.ink) },
+            text = { Text(if (settled) "They'll be taken out of ${g.name} on everyone's phone. Past expenses stay." else
+                "Settle their balance first, then you can remove them.", color = c.ink2) },
+            confirmButton = { if (settled) TextButton({ removing = null; h.heavy(); vm.launch { vm.repo.removePerson(id, m.id) } }) { Text("Remove", color = c.owe) }
+                else TextButton({ removing = null }) { Text("OK", color = c.ink) } },
+            dismissButton = { if (settled) TextButton({ removing = null }) { Text("Cancel", color = c.ink2) } })
+    }
+    payToDelete?.let { p ->
+        AlertDialog({ payToDelete = null }, containerColor = c.bg, shape = RoundedCornerShape(28.dp),
+            title = { Text("Delete this payment?", color = c.ink) },
+            text = { fun who(x: String) = if (x == me) "you" else s.memberName(x)
+                Text("${Money.format(p.amount, true)} from ${who(p.from)} to ${who(p.to)} will be removed and balances go back to before it. Use this if it was recorded by mistake.", color = c.ink2) },
+            confirmButton = { TextButton({ payToDelete = null; h.heavy(); vm.launch { vm.repo.deletePayment(id, p.id) } }) { Text("Delete", color = c.owe) } },
+            dismissButton = { TextButton({ payToDelete = null }) { Text("Keep", color = c.ink2) } })
     }
 
     if (leaving) AlertDialog({ leaving = false }, containerColor = c.bg, shape = RoundedCornerShape(28.dp),
@@ -267,7 +310,7 @@ fun ExpenseRow(e: Expense, s: GroupState, me: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun PaymentBanner(p: Payment, s: GroupState, me: String) {
+private fun PaymentBanner(p: Payment, s: GroupState, me: String, onClick: () -> Unit) {
     val c = Tabby.c
     fun n(id: String) = if (id == me) "You" else s.memberName(id)
     val amt = Money.format(p.amount, true)
@@ -278,7 +321,7 @@ private fun PaymentBanner(p: Payment, s: GroupState, me: String) {
         else -> "${n(p.from)} paid ${n(p.to)} $amt."
     }
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(18.dp)).background(if (p.confirmed) c.owedSoft else c.card)
-        .padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        .pressable(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(Ico.Check, null, tint = if (p.confirmed) c.owed else c.ink2, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(12.dp))
         Text(text, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = if (p.confirmed) c.owed else c.ink2, fontFamily = MaterialTheme.typography.labelLarge.fontFamily)

@@ -1,6 +1,7 @@
 package com.tabby.app.sync
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -61,4 +62,37 @@ class GroupStateTest {
         val e = ev("asha", EventBody.ExpenseAdded("x1", "Dinner ₹", 1000, "asha", mapOf("you" to 500, "asha" to 500), category = "food"))
         assertEquals(e, Event.fromJson(e.toJson()))
     }
+
+    @Test fun `a later name replaces the group name`() =
+        assertEquals("Goa 2027", GroupState.from(base() + ev("asha", EventBody.GroupCreated("Goa 2027"))).name)
+
+    @Test fun `someone added by name shows up as a guest`() {
+        val s = GroupState.from(base() + ev("you", EventBody.MemberJoined("g1", "Kabir")))
+        assertEquals("Kabir", s.memberName("g1"))
+        assertTrue(s.members.single { it.id == "g1" }.guest)
+        assertFalse(s.members.single { it.id == "asha" }.guest)
+    }
+
+    @Test fun `a removed member leaves the list`() {
+        val s = GroupState.from(base() + ev("you", EventBody.MemberRemoved("asha")))
+        assertEquals(listOf("you"), s.members.map { it.id })
+    }
+
+    @Test fun `either side of a payment can delete it`() {
+        val pay = ev("you", EventBody.PaymentRecorded("p1", from = "you", to = "asha", amount = 500))
+        assertTrue(GroupState.from(base() + pay + ev("asha", EventBody.PaymentDeleted("p1"))).payments.isEmpty())
+    }
+
+    @Test fun `someone outside a payment cannot delete it`() {
+        val pay = ev("you", EventBody.PaymentRecorded("p1", from = "you", to = "asha", amount = 500))
+        assertEquals(1, GroupState.from(base() + pay + ev("rohan", EventBody.PaymentDeleted("p1"))).payments.size)
+    }
+
+    @Test fun `an expense can carry its own date`() {
+        val s = GroupState.from(base() + ev("you", EventBody.ExpenseAdded("x1", "Dinner", 1000, "you", mapOf("you" to 1000), date = 42L)))
+        assertEquals(42L, s.expenses.single().at)
+    }
+
+    @Test fun `an event type this phone does not know is skipped, not fatal`() =
+        assertEquals(null, Event.fromJsonOrNull("""{"id":"z","author":"a","at":1,"body":{"t":"from-the-future"}}"""))
 }

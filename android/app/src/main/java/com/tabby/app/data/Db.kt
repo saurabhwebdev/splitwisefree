@@ -49,6 +49,8 @@ interface TabbyDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertEvents(rows: List<EventRow>)
     @Query("UPDATE events SET sent = 1 WHERE id IN (:ids)") suspend fun markSent(ids: List<String>)
     @Query("DELETE FROM events WHERE groupId = :groupId") suspend fun deleteEvents(groupId: String)
+    @Query("DELETE FROM events") suspend fun deleteAllEvents()
+    @Query("DELETE FROM groups") suspend fun deleteAllGroups()
 }
 
 @Database(entities = [GroupRow::class, EventRow::class], version = 1, exportSchema = true)

@@ -130,10 +130,13 @@ fun AddExpenseScreen(vm: AppViewModel, nav: NavController, group: String, expens
     var error by remember { mutableStateOf<String?>(null) }
     val shake = remember { Animatable(0f) }
     var loaded by rememberSaveable(gid) { mutableStateOf(false) }
+    var date by rememberSaveable(gid) { mutableStateOf<Long?>(null) }
+    var pickDate by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
     LaunchedEffect(editing?.id) {
         if (editing != null && !loaded) {
             val p = ExpenseForm.prefill(editing)
-            amount = p.amount; title = editing.title; category = editing.category; paidBy = editing.paidBy; mode = p.mode
+            amount = p.amount; title = editing.title; category = editing.category; paidBy = editing.paidBy; mode = p.mode; date = editing.at
             people.clear(); people.addAll(p.people); inputs.clear(); inputs.putAll(p.inputs); loaded = true
         }
     }
@@ -149,7 +152,7 @@ fun AddExpenseScreen(vm: AppViewModel, nav: NavController, group: String, expens
             }
             is ExpenseForm.Out.Ok -> {
                 h.confirm()
-                vm.launch { vm.repo.saveExpense(gid, editing?.id, title, out.amount, paidBy, out.shares, category) }
+                vm.launch { vm.repo.saveExpense(gid, editing?.id, title, out.amount, paidBy, out.shares, category, date) }
                 nav.popBackStack()
             }
         }
@@ -171,12 +174,14 @@ fun AddExpenseScreen(vm: AppViewModel, nav: NavController, group: String, expens
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     IconTile(Ico.Close, "Close", { nav.popBackStack() })
                     Spacer(Modifier.weight(1f))
+                    if (editing != null) IconTile(Ico.Trash, "Delete expense", { confirmDelete = true }) else {
                     val canSwitch = group.isBlank() && editing == null && gs.size > 1
                     Box(Modifier.widthIn(max = 120.dp).height(34.dp).clip(CircleShape).background(c.brandSoft)
                         .pressable(enabled = canSwitch) { val i = gs.indexOfFirst { it.id == gid }; gid = gs[(i + 1) % gs.size].id; h.tick() }
                         .padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
                         Text(g.name, color = c.brandText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontFamily = MaterialTheme.typography.labelLarge.fontFamily)
+                    }
                     }
                 }
                 Text(if (editing != null) "Edit expense" else "Add expense", style = MaterialTheme.typography.titleMedium, fontSize = 17.sp, color = c.ink)
@@ -205,6 +210,13 @@ fun AddExpenseScreen(vm: AppViewModel, nav: NavController, group: String, expens
                 }, Modifier.weight(1f)) { focus.clearFocus(); splitOpen = true }
             }
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.clip(CircleShape).background(c.brandSoft).pressable { pickDate = true; h.tick() }.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Ico.Calendar, null, tint = c.brandText, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(dayLabel(date ?: System.currentTimeMillis()), color = c.brandText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                        fontFamily = MaterialTheme.typography.labelLarge.fontFamily)
+                }
                 categories.forEach { (k, label) -> SmallChip(label, category == k) { category = k; h.tick() } }
             }
             Spacer(Modifier.weight(1f))
@@ -212,6 +224,25 @@ fun AddExpenseScreen(vm: AppViewModel, nav: NavController, group: String, expens
             BigButton(if (out is ExpenseForm.Out.Ok) ExpenseForm.saveLabel(me, paidBy, out.amount, out.shares) else "Save") { save() }
         }
     }
+    if (pickDate) {
+        val state = androidx.compose.material3.rememberDatePickerState(
+            initialSelectedDateMillis = (date ?: System.currentTimeMillis()).let { it + java.util.TimeZone.getDefault().getOffset(it) },
+            selectableDates = object : androidx.compose.material3.SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= System.currentTimeMillis() + 86_400_000L
+            })
+        androidx.compose.material3.DatePickerDialog({ pickDate = false },
+            confirmButton = { androidx.compose.material3.TextButton({ state.selectedDateMillis?.let { date = pickedDay(it) }; pickDate = false; h.tick() }) { Text("Done", color = c.brandText) } },
+            dismissButton = { androidx.compose.material3.TextButton({ pickDate = false }) { Text("Cancel", color = c.ink2) } },
+            colors = androidx.compose.material3.DatePickerDefaults.colors(containerColor = c.bg)) {
+            androidx.compose.material3.DatePicker(state, colors = androidx.compose.material3.DatePickerDefaults.colors(
+                containerColor = c.bg, selectedDayContainerColor = c.brand, todayDateBorderColor = c.brand, todayContentColor = c.brandText))
+        }
+    }
+    if (confirmDelete && editing != null) androidx.compose.material3.AlertDialog({ confirmDelete = false }, containerColor = c.bg, shape = RoundedCornerShape(28.dp),
+        title = { Text("Delete ${editing.title}?", color = c.ink) },
+        text = { Text("It's removed for everyone in ${g.name}, and balances update.", color = c.ink2) },
+        confirmButton = { androidx.compose.material3.TextButton({ confirmDelete = false; h.heavy(); vm.launch { vm.repo.deleteExpense(gid, editing.id) }; nav.popBackStack() }) { Text("Delete", color = c.owe) } },
+        dismissButton = { androidx.compose.material3.TextButton({ confirmDelete = false }) { Text("Keep", color = c.ink2) } })
 }
 
 @Composable

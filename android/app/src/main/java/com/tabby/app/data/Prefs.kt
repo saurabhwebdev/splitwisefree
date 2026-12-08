@@ -54,6 +54,9 @@ class Prefs(ctx: Context) {
         ).also { com.tabby.app.core.Money.currency = com.tabby.app.core.Currency.of(it.currency) }
     }
 
+    /** Forgets everything, including the member id, as if the app was just installed. */
+    fun clear() { sp.edit().clear().commit(); _profile.value = read() }
+
     fun update(f: (Profile) -> Profile) {
         val p = f(_profile.value)
         sp.edit()

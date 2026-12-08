@@ -113,3 +113,11 @@ fun Context.copy(label: String, text: String) {
 fun Context.shareText(text: String, title: String) {
     startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), title))
 }
+
+/** The date picker gives midnight UTC of the chosen day; this is noon of that same day where the phone is. */
+fun pickedDay(utcMidnight: Long, tz: java.util.TimeZone = java.util.TimeZone.getDefault()): Long {
+    val u = Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply { timeInMillis = utcMidnight }
+    return Calendar.getInstance(tz).apply {
+        clear(); set(u.get(Calendar.YEAR), u.get(Calendar.MONTH), u.get(Calendar.DAY_OF_MONTH), 12, 0)
+    }.timeInMillis
+}

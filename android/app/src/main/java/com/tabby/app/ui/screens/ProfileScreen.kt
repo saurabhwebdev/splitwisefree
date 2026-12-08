@@ -49,6 +49,7 @@ fun ProfileScreen(vm: AppViewModel, nav: NavController) {
     var editName by remember { mutableStateOf(false) }
     var editUpi by remember { mutableStateOf(false) }
     var pickCurrency by remember { mutableStateOf(false) }
+    var wiping by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 120.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -115,7 +116,19 @@ fun ProfileScreen(vm: AppViewModel, nav: NavController) {
             }
             Item("About Tabby", "Free, no ads", last = true) { ctx.toast("Tabby ${BuildConfig.VERSION_NAME}. Your data lives on your phone. Sync is end-to-end encrypted.") }
         }
+        Text("Delete all data on this phone", Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).pressable { wiping = true }.padding(vertical = 14.dp),
+            color = c.owe, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            fontFamily = MaterialTheme.typography.labelLarge.fontFamily)
     }
+
+    if (wiping) AlertDialog({ wiping = false }, containerColor = c.bg, shape = RoundedCornerShape(28.dp),
+        title = { Text("Delete everything?", style = MaterialTheme.typography.headlineSmall, color = c.ink) },
+        text = { Text("This removes all your groups, expenses and settings from this phone. It can't be undone. Others in your groups keep their copies, and you can rejoin with an invite link.", color = c.ink2) },
+        confirmButton = { TextButton({
+            wiping = false; h.heavy()
+            vm.launch { vm.repo.wipeThisPhone(); nav.navigate(Routes.ONBOARD) { popUpTo(0) { inclusive = true } } }
+        }) { Text("Delete", color = c.owe) } },
+        dismissButton = { TextButton({ wiping = false }) { Text("Cancel", color = c.ink2) } })
 
     if (pickCurrency) AlertDialog({ pickCurrency = false }, containerColor = c.bg, shape = RoundedCornerShape(28.dp),
         title = { Text("Currency", style = MaterialTheme.typography.headlineSmall, color = c.ink) },

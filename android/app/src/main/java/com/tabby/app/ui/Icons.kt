@@ -38,6 +38,7 @@ object Ico {
     val Ball = icon("ball", c(12f, 12f, 7f), "M8 7.5c2 3 2 6 0 9M16 7.5c-2 3-2 6 0 9")
     val Basket = icon("basket", "M3 11h18l-2 9H5zM12 11V4M12 4l5 4")
     val Phone = icon("phone", r(6f, 2.5f, 12f, 19f, 3f), "M10.5 18h3")
+    val Calendar = icon("calendar", r(4f, 5f, 16f, 15f, 2.5f), "M4 10h16M8 3v4M16 3v4")
     val Lock = icon("lock", r(5f, 10.5f, 14f, 10f, 2.5f), "M8 10.5V8a4 4 0 0 1 8 0v2.5")
     val Qr = icon("qr", r(4f, 4f, 6f, 6f, 1f), r(14f, 4f, 6f, 6f, 1f), r(4f, 14f, 6f, 6f, 1f), "M14 14h2v2h-2zM18 18h2v2h-2zM14 19h2")
     val Cash = icon("cash", r(3f, 6.5f, 18f, 11f, 2f), c(12f, 12f, 2.4f))

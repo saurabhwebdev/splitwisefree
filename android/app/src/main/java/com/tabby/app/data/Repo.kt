@@ -48,7 +48,7 @@ class Repo(private val dao: TabbyDao, val prefs: Prefs, private val relay: HttpR
     val me get() = prefs.profile.value
 
     private val store = object : EventStore {
-        override suspend fun unsent(groupId: String) = dao.unsent(groupId).map { Event.fromJson(it.json) }
+        override suspend fun unsent(groupId: String) = dao.unsent(groupId).mapNotNull { Event.fromJsonOrNull(it.json) }
         override suspend fun markSent(ids: List<String>) = dao.markSent(ids)
         override suspend fun saveRemote(groupId: String, list: List<Event>) =
             dao.insertEvents(list.map { EventRow(it.id, groupId, it.toJson(), it.at, sent = true) })
@@ -59,7 +59,7 @@ class Repo(private val dao: TabbyDao, val prefs: Prefs, private val relay: HttpR
     val groups: Flow<List<GroupView>> = combine(dao.groups(), dao.allEvents(), prefs.profile) { gs, evs, p ->
         val byGroup = evs.groupBy { it.groupId }
         gs.map { g ->
-            val st = GroupState.from(byGroup[g.id].orEmpty().mapNotNull { runCatching { Event.fromJson(it.json) }.getOrNull() })
+            val st = GroupState.from(byGroup[g.id].orEmpty().mapNotNull { Event.fromJsonOrNull(it.json) })
                 .let { if (it.name.isBlank()) it.copy(name = g.name) else it }
             GroupView(g.id, st, st.net()[p.id] ?: 0L, g.createdAt)
         }
@@ -107,11 +107,28 @@ class Repo(private val dao: TabbyDao, val prefs: Prefs, private val relay: HttpR
     }
 
     suspend fun inviteLink(groupId: String): String? = dao.group(groupId)?.let { g ->
-        GroupKey.decode(g.key)?.let { Invite(g.id, g.name, it).toLink() }
+        val name = GroupState.from(dao.eventsNow(groupId).mapNotNull { Event.fromJsonOrNull(it.json) }).name.ifBlank { g.name }
+        GroupKey.decode(g.key)?.let { Invite(g.id, name, it).toLink() }
     }
 
-    suspend fun saveExpense(groupId: String, id: String?, title: String, amount: Long, paidBy: String, shares: Map<String, Long>, category: String) =
-        emit(groupId, EventBody.ExpenseAdded(id ?: newId("x_"), title.trim().ifBlank { "Expense" }.take(60), amount, paidBy, shares, category))
+    suspend fun renameGroup(groupId: String, name: String) {
+        val n = name.trim().take(40); if (n.isEmpty()) return
+        dao.renameGroup(groupId, n); emit(groupId, EventBody.GroupCreated(n))
+    }
+
+    /** Adds someone who isn't on Tabby yet, by name, so expenses can include them. */
+    suspend fun addPerson(groupId: String, name: String) =
+        emit(groupId, EventBody.MemberJoined(newId("m_"), name.trim().take(40)))
+
+    suspend fun removePerson(groupId: String, memberId: String) = emit(groupId, EventBody.MemberRemoved(memberId))
+
+    suspend fun deletePayment(groupId: String, paymentId: String) = emit(groupId, EventBody.PaymentDeleted(paymentId))
+
+    /** Removes every group and setting from this phone. Other members keep their copies. */
+    suspend fun wipeThisPhone() { dao.deleteAllEvents(); dao.deleteAllGroups(); prefs.clear() }
+
+    suspend fun saveExpense(groupId: String, id: String?, title: String, amount: Long, paidBy: String, shares: Map<String, Long>, category: String, date: Long? = null) =
+        emit(groupId, EventBody.ExpenseAdded(id ?: newId("x_"), title.trim().ifBlank { "Expense" }.take(60), amount, paidBy, shares, category, date))
 
     suspend fun deleteExpense(groupId: String, id: String) = emit(groupId, EventBody.ExpenseDeleted(id))
 
@@ -167,7 +184,7 @@ class Repo(private val dao: TabbyDao, val prefs: Prefs, private val relay: HttpR
     private suspend fun sendNotes(groupId: String, e: Event) {
         val g = dao.group(groupId) ?: return
         val key = GroupKey.decode(g.key) ?: return
-        val state = GroupState.from(dao.eventsNow(groupId).map { Event.fromJson(it.json) })
+        val state = GroupState.from(dao.eventsNow(groupId).mapNotNull { Event.fromJsonOrNull(it.json) })
         val plan = NotifyPlan.forEvent(state, e.author, e.body) ?: return
         for (r in plan.to) runCatching {
             relay.notify(groupId, key.relayToken(), Wire.Note(plan.title, plan.bodyFor(r.memberId), plan.group, listOf(Wire.To(r.channel, r.address))))
