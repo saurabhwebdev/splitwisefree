@@ -23,6 +23,8 @@ data class Profile(
     val currency: String = "INR",
     /** Ask for the phone's own screen lock (PIN, pattern, fingerprint, face) when opening the app. */
     val appLock: Boolean = false,
+    /** The person said "don't ask again" to the app lock suggestion. */
+    val lockNudgeOff: Boolean = false,
 )
 
 /** Small settings for this phone. The member id is anonymous and made once. */
@@ -48,6 +50,7 @@ class Prefs(ctx: Context) {
             googleEmail = sp.getString("googleEmail", "")!!,
             currency = sp.getString("currency", "INR")!!,
             appLock = sp.getBoolean("appLock", false),
+            lockNudgeOff = sp.getBoolean("lockNudgeOff", false),
         ).also { com.tabby.app.core.Money.currency = com.tabby.app.core.Currency.of(it.currency) }
     }
 
@@ -58,7 +61,7 @@ class Prefs(ctx: Context) {
             .putBoolean("onboarded", p.onboarded).putString("theme", p.theme)
             .putBoolean("notifyEmail", p.notifyEmail).putBoolean("notifyExpense", p.notifyExpense)
             .putBoolean("notifySettle", p.notifySettle).putBoolean("notifyAdded", p.notifyAdded)
-            .putBoolean("haptics", p.haptics).putString("googleEmail", p.googleEmail).putString("currency", p.currency).putBoolean("appLock", p.appLock)
+            .putBoolean("haptics", p.haptics).putString("googleEmail", p.googleEmail).putString("currency", p.currency).putBoolean("appLock", p.appLock).putBoolean("lockNudgeOff", p.lockNudgeOff)
             .apply()
         _profile.value = read()
     }

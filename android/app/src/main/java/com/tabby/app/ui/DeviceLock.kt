@@ -12,6 +12,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -54,3 +56,38 @@ fun LockScreen(onUnlock: () -> Unit) {
         BigButton("Unlock", Modifier.fillMaxWidth(), onClick = onUnlock)
     }
 }
+
+/** Asks once per app open whether to turn on app lock, until it is on or the person says don't ask again. */
+@Composable
+fun LockSuggestion(vm: AppViewModel, p: com.tabby.app.data.Profile) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val act = ctx as? FragmentActivity ?: return
+    var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(!SuggestionSeen.done) }
+    if (!open || !LockNudge.show(p.onboarded, p.appLock, p.lockNudgeOff, DeviceLock.ready(ctx))) return
+    val c = Tabby.c
+    val h = rememberHaptics()
+    fun close() { open = false; SuggestionSeen.done = true }
+    androidx.compose.material3.AlertDialog({ close() }, containerColor = c.bg, shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+        icon = { androidx.compose.material3.Icon(Ico.Lock, null, tint = c.brand, modifier = Modifier.size(28.dp)) },
+        title = { Text("Lock Tabby?", style = MaterialTheme.typography.headlineSmall, color = c.ink) },
+        text = {
+            Column {
+                Text("Keep your balances private. Tabby will ask for your fingerprint, face, PIN or pattern when you open it, just like your phone.",
+                    style = MaterialTheme.typography.bodyMedium, color = c.ink2)
+                Spacer(Modifier.height(20.dp))
+                BigButton("Turn on", Modifier.fillMaxWidth()) {
+                    close()
+                    DeviceLock.ask(act, "Turn on app lock", onOk = { h.confirm(); vm.repo.prefs.update { it.copy(appLock = true) } })
+                }
+                Spacer(Modifier.height(4.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    androidx.compose.material3.TextButton({ close(); vm.repo.prefs.update { it.copy(lockNudgeOff = true) } }) { Text("Don't ask again", color = c.ink2) }
+                    androidx.compose.material3.TextButton({ close() }) { Text("Not now", color = c.ink) }
+                }
+            }
+        },
+        confirmButton = {})
+}
+
+/** Remembers for this run of the app that the suggestion was already shown. */
+private object SuggestionSeen { var done = false }

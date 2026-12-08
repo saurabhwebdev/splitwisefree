@@ -22,3 +22,8 @@ class AppLock(private val graceMs: Long = 30_000) {
 
     fun unlocked() { locked = false }
 }
+
+/** Whether to suggest turning on app lock when the app opens. */
+object LockNudge {
+    fun show(onboarded: Boolean, lockOn: Boolean, dontAsk: Boolean, phoneReady: Boolean) = onboarded && !lockOn && !dontAsk && phoneReady
+}
