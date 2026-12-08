@@ -37,8 +37,7 @@ object ExpenseForm {
         else Prefill(rupees(e.amount), Mode.Exact, people, e.shares.mapValues { rupees(it.value) })
     }
 
-    /** Plain rupees for a text box: "10" or "10.50", no symbol or commas. */
-    private fun rupees(paise: Long) = if (paise % 100 == 0L) "${paise / 100}" else "${paise / 100}.${(paise % 100).toString().padStart(2, '0')}"
+    private fun rupees(paise: Long) = Money.plain(paise)
 
     /** The simplified settle-up payments that involve [me]. Only confirmed payments count. */
     fun suggestionsFor(s: GroupState, me: String): List<Ledger.Payment> =

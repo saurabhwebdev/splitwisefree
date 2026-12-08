@@ -31,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tabby.app.core.Money
 import com.tabby.app.core.Upi
 import com.tabby.app.ui.AppViewModel
 import com.tabby.app.ui.BigButton
@@ -97,8 +98,8 @@ private fun Art(step: Int) {
     val y by t.animateFloat(0f, -10f, infiniteRepeatable(tween(1400), RepeatMode.Reverse), label = "y")
     val y2 by t.animateFloat(0f, 6f, infiniteRepeatable(tween(1900), RepeatMode.Reverse), label = "y2")
     Box(Modifier.fillMaxWidth().height(290.dp).clip(RoundedCornerShape(32.dp)).background(c.brandSoft)) {
-        Bubble(if (step == 0) "Dinner · ₹1,800" else "Pay ₹600 with UPI", c.bg, c.ink, Modifier.offset(24.dp, 36.dp).graphicsLayer { translationY = y2 })
-        Bubble(if (step == 0) "Rohan gets ₹600" else "Paid. Nice.", c.bg, c.owed, Modifier.align(Alignment.TopEnd).offset((-22).dp, 96.dp).graphicsLayer { translationY = -y2 })
+        Bubble(if (step == 0) "Dinner · ${Money.format(180000, true)}" else "Pay ${Money.format(60000, true)} with UPI", c.bg, c.ink, Modifier.offset(24.dp, 36.dp).graphicsLayer { translationY = y2 })
+        Bubble(if (step == 0) "Rohan gets ${Money.format(60000, true)}" else "Paid. Nice.", c.bg, c.owed, Modifier.align(Alignment.TopEnd).offset((-22).dp, 96.dp).graphicsLayer { translationY = -y2 })
         Bubble("All square", c.ink, c.bg, Modifier.align(Alignment.BottomStart).offset(34.dp, (-44).dp).graphicsLayer { translationY = y2 / 2 })
         CatMark(Modifier.align(Alignment.Center).offset(y = 20.dp).size(110.dp).graphicsLayer { translationY = y }, face = c.brand, stripes = Color(0xFFFFF8F3), tile = null)
     }

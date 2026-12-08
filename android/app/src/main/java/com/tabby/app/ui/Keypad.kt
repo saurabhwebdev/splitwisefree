@@ -13,12 +13,6 @@ object Keypad {
         else -> cur + key
     }
 
-    /** "123456.5" shown as "1,23,456.5". */
-    fun show(cur: String): String {
-        if (cur.isEmpty()) return "0"
-        val whole = cur.substringBefore('.')
-        val grouped = if (whole.length <= 3) whole else
-            whole.dropLast(3).reversed().chunked(2).joinToString(",").reversed() + "," + whole.takeLast(3)
-        return if ('.' in cur) grouped + "." + cur.substringAfter('.') else grouped
-    }
+    /** "123456.5" shown as "1,23,456.5" (or "123,456.5" outside rupees). */
+    fun show(cur: String): String = if (cur.isEmpty()) "0" else com.tabby.app.core.Money.group(cur)
 }

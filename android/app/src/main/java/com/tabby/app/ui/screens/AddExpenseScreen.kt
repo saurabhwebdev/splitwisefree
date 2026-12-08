@@ -188,7 +188,7 @@ fun AddExpenseScreen(vm: AppViewModel, nav: NavController, group: String, expens
             // The amount, big and centred, typed on the pad below.
             Column(Modifier.fillMaxWidth().offset { IntOffset(shake.value.roundToInt(), 0) }, horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("₹", fontSize = 28.sp, fontWeight = FontWeight.SemiBold, color = c.ink2, fontFamily = MaterialTheme.typography.labelLarge.fontFamily)
+                    Text(Money.currency.symbol.trim(), fontSize = 28.sp, fontWeight = FontWeight.SemiBold, color = c.ink2, fontFamily = MaterialTheme.typography.labelLarge.fontFamily)
                     Spacer(Modifier.width(6.dp))
                     Text(Keypad.show(amount), style = MaterialTheme.typography.displayLarge, fontSize = if (amount.length > 6) 48.sp else 60.sp,
                         color = if (amount.isEmpty()) c.mute else c.ink, maxLines = 1)

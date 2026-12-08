@@ -48,6 +48,7 @@ fun ProfileScreen(vm: AppViewModel, nav: NavController) {
     val groups by vm.groups.collectAsStateWithLifecycle()
     var editName by remember { mutableStateOf(false) }
     var editUpi by remember { mutableStateOf(false) }
+    var pickCurrency by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 120.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -77,7 +78,7 @@ fun ProfileScreen(vm: AppViewModel, nav: NavController) {
                 h.tick(); vm.repo.prefs.update { it.copy(theme = when (it.theme) { "system" -> "light"; "light" -> "dark"; else -> "system" }) }
             }
             Item("Vibration", null, chevron = false, trailing = { Toggle(p.haptics, "Vibration") { v -> vm.repo.prefs.update { it.copy(haptics = v) } } })
-            Item("Currency", "₹ INR", chevron = false)
+            Item("Currency", Money.currency.let { "${it.symbol.trim()} ${it.name}" }) { pickCurrency = true }
             Item(if (p.googleEmail.isBlank()) "Sign in with Google" else "Sign out of Google",
                 if (!GoogleAuth.available) "Not set up" else if (p.googleEmail.isBlank()) "Optional" else null, last = true, enabled = GoogleAuth.available) {
                 scope.launch {
@@ -94,18 +95,37 @@ fun ProfileScreen(vm: AppViewModel, nav: NavController) {
             Item("Export to CSV", null) {
                 val rows = groups.orEmpty().flatMap { g ->
                     g.state.expenses.map { e ->
-                        listOf(g.name, dayLabel(e.at), e.title, (e.amount / 100.0).toString(), g.state.memberName(e.paidBy),
-                            Money.format(e.shares[p.id] ?: 0L).removePrefix("₹").replace(",", ""))
+                        listOf(g.name, dayLabel(e.at), e.title, Money.plain(e.amount), g.state.memberName(e.paidBy),
+                            Money.plain(e.shares[p.id] ?: 0L))
                             .joinToString(",") { "\"" + it.replace("\"", "\"\"") + "\"" }
                     }
                 }
                 if (rows.isEmpty()) ctx.toast("Nothing to export yet")
-                else ctx.shareText((listOf("Group,Date,What,Amount,Paid by,My share") + rows).joinToString("\n"), "Export Tabby")
+                else ctx.shareText((listOf("Group,Date,What,Amount (${p.currency}),Paid by,My share") + rows).joinToString("\n"), "Export Tabby")
             }
             Item("About Tabby", "Free, no ads", last = true) { ctx.toast("Tabby ${BuildConfig.VERSION_NAME}. Your data lives on your phone. Sync is end-to-end encrypted.") }
         }
     }
 
+    if (pickCurrency) AlertDialog({ pickCurrency = false }, containerColor = c.bg, shape = RoundedCornerShape(28.dp),
+        title = { Text("Currency", style = MaterialTheme.typography.headlineSmall, color = c.ink) },
+        text = {
+            Column {
+                Text("Changes the symbol only. Amounts are not converted, and UPI works with rupees only.", style = MaterialTheme.typography.bodySmall, color = c.ink2)
+                Spacer(Modifier.height(8.dp))
+                com.tabby.app.core.Currency.entries.forEach { cur ->
+                    val on = cur == Money.currency
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (on) c.card else c.bg)
+                        .pressable { h.tick(); vm.repo.prefs.update { it.copy(currency = cur.name) }; pickCurrency = false }
+                        .padding(horizontal = 12.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(cur.symbol.trim(), Modifier.width(44.dp), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.ink, fontFamily = MaterialTheme.typography.labelLarge.fontFamily)
+                        Text(cur.label, Modifier.weight(1f), fontSize = 15.sp, color = c.ink, fontFamily = MaterialTheme.typography.bodyMedium.fontFamily)
+                        if (on) Icon(Ico.Check, "Selected", tint = c.ink, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton({ pickCurrency = false }) { Text("Close", color = c.ink2) } })
     if (editName) EditDialog("Your name", p.name, "Your name", { it.isNotBlank() }, null, { editName = false }) { v ->
         vm.repo.prefs.update { it.copy(name = v) }; vm.launch { vm.repo.profileChanged() }; h.confirm()
     }

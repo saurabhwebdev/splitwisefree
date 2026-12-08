@@ -19,6 +19,8 @@ data class Profile(
     val notifyAdded: Boolean,
     val haptics: Boolean,
     val googleEmail: String,
+    /** Currency code, like "INR". Display only. */
+    val currency: String = "INR",
 )
 
 /** Small settings for this phone. The member id is anonymous and made once. */
@@ -42,7 +44,8 @@ class Prefs(ctx: Context) {
             notifyAdded = sp.getBoolean("notifyAdded", true),
             haptics = sp.getBoolean("haptics", true),
             googleEmail = sp.getString("googleEmail", "")!!,
-        )
+            currency = sp.getString("currency", "INR")!!,
+        ).also { com.tabby.app.core.Money.currency = com.tabby.app.core.Currency.of(it.currency) }
     }
 
     fun update(f: (Profile) -> Profile) {
@@ -52,7 +55,7 @@ class Prefs(ctx: Context) {
             .putBoolean("onboarded", p.onboarded).putString("theme", p.theme)
             .putBoolean("notifyEmail", p.notifyEmail).putBoolean("notifyExpense", p.notifyExpense)
             .putBoolean("notifySettle", p.notifySettle).putBoolean("notifyAdded", p.notifyAdded)
-            .putBoolean("haptics", p.haptics).putString("googleEmail", p.googleEmail)
+            .putBoolean("haptics", p.haptics).putString("googleEmail", p.googleEmail).putString("currency", p.currency)
             .apply()
         _profile.value = read()
     }

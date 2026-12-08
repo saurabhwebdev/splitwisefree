@@ -64,13 +64,13 @@ fun SettleScreen(vm: AppViewModel, nav: NavController, group: String, friend: St
     val pair = com.tabby.app.data.friendsOf(me, listOf(g)).firstOrNull { it.id == friend }?.net ?: 0L
     val iPay = pair < 0
     val first = other.name.substringBefore(' ')
-    var amountText by rememberSaveable(pair) { mutableStateOf(Money.format(kotlin.math.abs(pair)).removePrefix("₹").replace(",", "").removeSuffix(".00")) }
+    var amountText by rememberSaveable(pair) { mutableStateOf(Money.plain(kotlin.math.abs(pair))) }
     var utr by rememberSaveable { mutableStateOf("") }
     var hint by remember { mutableStateOf<String?>(null) }
     val amount = Money.parse(amountText) ?: 0L
     val payee = if (iPay) other.upi else profile.upi.ifBlank { null }
     val payeeName = if (iPay) other.name else profile.name
-    val link = payee?.takeIf { Upi.isValidVpa(it) && amount > 0 }?.let { Upi.payLink(it, payeeName, amount, "Tabby · ${g.name}") }
+    val link = payee?.takeIf { Money.currency.upi && Upi.isValidVpa(it) && amount > 0 }?.let { Upi.payLink(it, payeeName, amount, "Tabby · ${g.name}") }
     var how by rememberSaveable { mutableStateOf(if (link != null && iPay) How.Upi else if (link != null) How.Qr else How.Cash) }
     val shared = s.expenses.count { e -> (e.paidBy == me && friend in e.shares) || (e.paidBy == friend && me in e.shares) }
 
@@ -102,7 +102,7 @@ fun SettleScreen(vm: AppViewModel, nav: NavController, group: String, friend: St
                 Text(when { pair == 0L -> "You and $first are square"; iPay -> "You pay $first"; else -> "$first pays you" },
                     style = MaterialTheme.typography.bodyLarge, color = c.ink2)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("₹", fontSize = 40.sp, fontWeight = FontWeight.Bold, color = c.ink, fontFamily = MaterialTheme.typography.displayLarge.fontFamily)
+                    Text(Money.currency.symbol.trim(), fontSize = 40.sp, fontWeight = FontWeight.Bold, color = c.ink, fontFamily = MaterialTheme.typography.displayLarge.fontFamily)
                     BasicTextField(amountText, { v -> if (v.isEmpty() || Money.parse(v) != null) amountText = v.take(9) },
                         Modifier.width(IntrinsicSize.Min).widthIn(min = 40.dp),
                         textStyle = MaterialTheme.typography.displayLarge.copy(color = c.ink, textAlign = TextAlign.Start),
@@ -118,9 +118,9 @@ fun SettleScreen(vm: AppViewModel, nav: NavController, group: String, friend: St
             }
             if (pair != 0L) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(if (iPay) "How did you pay?" else "How is $first paying?", style = MaterialTheme.typography.labelMedium, color = c.ink2)
-                if (iPay) Option(Ico.Phone, "UPI app", if (other.upi != null) "BHIM, GPay, PhonePe… to ${other.upi}" else "$first hasn't added a UPI ID yet",
+                if (iPay && Money.currency.upi) Option(Ico.Phone, "UPI app", if (other.upi != null) "BHIM, GPay, PhonePe… to ${other.upi}" else "$first hasn't added a UPI ID yet",
                     how == How.Upi, enabled = link != null, brand = true) { how = How.Upi }
-                Option(Ico.Qr, if (iPay) "Show $first's UPI QR" else "Show my UPI QR",
+                if (Money.currency.upi) Option(Ico.Qr, if (iPay) "Show $first's UPI QR" else "Show my UPI QR",
                     if (link != null) "Scan from any UPI app" else if (iPay) "Needs $first's UPI ID" else "Add your UPI ID under You first",
                     how == How.Qr, enabled = link != null) { how = How.Qr }
                 AnimatedVisibility(how == How.Qr && link != null) {
@@ -132,7 +132,7 @@ fun SettleScreen(vm: AppViewModel, nav: NavController, group: String, friend: St
             }
         }
         Column(Modifier.padding(20.dp, 8.dp, 20.dp, 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Free, straight bank to bank. Tabby never touches your money.", Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
+            if (Money.currency.upi) Text("Free, straight bank to bank. Tabby never touches your money.", Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.bodySmall, color = c.ink2)
             when {
                 pair == 0L -> BigButton("Done") { nav.popBackStack() }
