@@ -1,0 +1,47 @@
+import type { Channel, Notification } from "../notify";
+
+export interface SmtpServer { host: string; port: number; secure: boolean; username: string; password: string }
+export interface OutgoingMail { from: { name: string; email: string }; to: string; subject: string; text: string; html: string }
+export type Mailer = (server: SmtpServer, mail: OutgoingMail) => Promise<void>;
+export interface EmailEnv { SMTP_HOST?: string; SMTP_PORT?: string; SMTP_USER?: string; SMTP_PASSWORD?: string; EMAIL_FROM_NAME?: string }
+
+const EMAIL = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
+export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+
+function html(n: Notification): string {
+  const F = "Geist,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(n.title)}</title></head>
+<body style="margin:0;padding:0;background:#F7F5F2"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#F7F5F2"><tr><td align="center" style="padding:24px 12px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px">
+<tr><td style="padding:0 4px 14px;font:700 20px/1 ${F};color:#1C1B1A"><span style="display:inline-block;width:28px;height:28px;border-radius:8px;background:#F2683C;vertical-align:middle;margin-right:8px"></span>Tabby</td></tr>
+<tr><td bgcolor="#FFFFFF" style="border-radius:24px;padding:28px;font:400 16px/1.6 ${F};color:#1C1B1A">
+<div style="font:700 22px/1.3 ${F};margin:0 0 8px">${esc(n.title)}</div>${esc(n.body)}${n.group ? `<div style="margin-top:14px;color:#6B6863;font-size:14px">${esc(n.group)}</div>` : ""}</td></tr>
+<tr><td align="center" style="padding:16px;font:400 12px/1.6 ${F};color:#6B6863">Sent by Tabby. Change what you get in the app under You › Notifications.</td></tr>
+</table></td></tr></table></body></html>`;
+}
+
+export function emailChannel(env: EmailEnv, mailer: Mailer): Channel {
+  return {
+    id: "email",
+    isConfigured: () => Boolean(env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASSWORD),
+    async send(to, n) {
+      if (!EMAIL.test(to.address)) throw new Error("bad email address");
+      const port = Number(env.SMTP_PORT || 465);
+      await mailer(
+        { host: env.SMTP_HOST!, port, secure: port === 465, username: env.SMTP_USER!, password: env.SMTP_PASSWORD! },
+        { from: { name: (env.EMAIL_FROM_NAME || "Tabby").replace(/["<>\r\n]/g, ""), email: env.SMTP_USER! }, to: to.address,
+          subject: n.title.replace(/[\r\n]/g, " ").slice(0, 150), text: `${n.body}${n.group ? `\n\n${n.group}` : ""}\n\nSent by Tabby.`, html: html(n) },
+      );
+    },
+  };
+}
+
+/** The real SMTP sender, over Cloudflare sockets. */
+export const workerMailer: Mailer = async (s, m) => {
+  const { WorkerMailer } = await import("worker-mailer");
+  await WorkerMailer.send(
+    { host: s.host, port: s.port, secure: s.secure, startTls: !s.secure, credentials: { username: s.username, password: s.password },
+      authType: "plain", socketTimeoutMs: 15000, responseTimeoutMs: 15000 },
+    { from: m.from, to: m.to, subject: m.subject, text: m.text, html: m.html },
+  );
+};

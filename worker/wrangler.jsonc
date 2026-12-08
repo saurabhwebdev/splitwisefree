@@ -1,0 +1,20 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "tabby-sync",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  "durable_objects": { "bindings": [{ "name": "GROUPS", "class_name": "TabbyGroup" }] },
+  // SQLite-backed Durable Objects are available on the free plan.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TabbyGroup"] }],
+  "vars": {
+    "SMTP_HOST": "smtp.gmail.com",
+    "SMTP_PORT": "465",
+    "EMAIL_FROM_NAME": "Tabby",
+    "NOTIFY_DAILY_QUOTA": "100"
+  }
+  // Secrets (never in this file): SMTP_USER, SMTP_PASSWORD
+  //   npx wrangler secret put SMTP_USER
+  //   npx wrangler secret put SMTP_PASSWORD
+}
