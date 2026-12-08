@@ -87,7 +87,7 @@ fun ReceiptScreen(vm: AppViewModel, nav: NavController, group: String) {
         scope.launch {
             runCatching { Ocr.rows(ctx, uri) }
                 .onSuccess { h.confirm(); fill(it) }
-                .onFailure { h.reject(); phase = "pick"; problem = "Couldn't read that photo. If this is the first time, your phone may still be fetching the text reader, so try again in a minute." }
+                .onFailure { android.util.Log.w("TabbyOcr", "read failed", it); h.reject(); phase = "pick"; problem = "Couldn't read that photo. If this is the first time, your phone may still be fetching the text reader, so try again in a minute." }
         }
     }
 
