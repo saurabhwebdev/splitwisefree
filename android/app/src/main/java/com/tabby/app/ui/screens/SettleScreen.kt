@@ -57,6 +57,7 @@ fun SettleScreen(vm: AppViewModel, nav: NavController, group: String, friend: St
     val groups by vm.groups.collectAsStateWithLifecycle()
     val profile by vm.profile.collectAsStateWithLifecycle()
     val g = groups?.firstOrNull { it.id == group } ?: return
+    GroupCurrency(g.state.currency)
     val s = g.state
     val me = profile.id
     val other = s.members.firstOrNull { it.id == friend } ?: return

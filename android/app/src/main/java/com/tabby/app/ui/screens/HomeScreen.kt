@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -53,6 +54,7 @@ fun HomeScreen(vm: AppViewModel, nav: NavController) {
     val c = Tabby.c
     val groups by vm.groups.collectAsStateWithLifecycle()
     val profile by vm.profile.collectAsStateWithLifecycle()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val sync by vm.sync.collectAsStateWithLifecycle()
     val gs = groups.orEmpty()
     val friends = vm.repo.friends(gs)
@@ -77,6 +79,9 @@ fun HomeScreen(vm: AppViewModel, nav: NavController) {
                 Spacer(Modifier.height(20.dp))
             }
             item { BalanceCard(owed - owe, owed, owe); Spacer(Modifier.height(20.dp)) }
+            friends.maxByOrNull { kotlin.math.abs(it.net) }?.takeIf { it.net != 0L }?.let { f ->
+                item { Nudge(f, onSettle = { openFriend(nav, gs, profile.id, f) }) { remindFriendAnywhere(vm, ctx, gs, profile.id, f) }; Spacer(Modifier.height(20.dp)) }
+            }
             when {
                 groups == null -> {}
                 gs.isEmpty() -> item {
@@ -102,6 +107,29 @@ fun HomeScreen(vm: AppViewModel, nav: NavController) {
             }
         }
     }
+}
+
+@Composable
+private fun Nudge(f: FriendView, onSettle: () -> Unit, onRemind: () -> Unit) {
+    val c = Tabby.c
+    val iOwe = f.net < 0
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(if (iOwe) c.oweSoft else c.owedSoft).padding(start = 16.dp, end = 10.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(if (iOwe) "You owe ${f.name.substringBefore(' ')} ${Money.format(-f.net, true)}. Settle up when you can."
+            else "${f.name.substringBefore(' ')} owes you ${Money.format(f.net, true)}.", Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium, color = c.ink)
+        Spacer(Modifier.width(8.dp))
+        Text(if (iOwe) "Settle up" else "Remind", Modifier.clip(CircleShape).background(c.ink).pressable(onClick = if (iOwe) onSettle else onRemind)
+            .padding(horizontal = 14.dp, vertical = 8.dp), color = c.bg, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            fontFamily = MaterialTheme.typography.labelLarge.fontFamily)
+    }
+}
+
+private fun remindFriendAnywhere(vm: AppViewModel, ctx: android.content.Context, gs: List<GroupView>, me: String, f: FriendView) {
+    val pick = gs.filter { g -> g.state.members.any { it.id == f.id } }
+        .maxByOrNull { g -> com.tabby.app.data.friendsOf(me, listOf(g)).firstOrNull { it.id == f.id }?.net ?: 0L } ?: return
+    val amt = com.tabby.app.data.friendsOf(me, listOf(pick)).firstOrNull { it.id == f.id }?.net ?: return
+    if (amt > 0) remindFriend(vm, ctx, pick.id, f.id, f.name.substringBefore(' '), amt)
 }
 
 private fun openFriend(nav: NavController, gs: List<GroupView>, me: String, f: FriendView) {

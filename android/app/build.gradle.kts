@@ -12,6 +12,24 @@ val local = Properties().apply {
     rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
 
+// Push notifications switch on by dropping Firebase's google-services.json into this folder (it is git-ignored).
+// Without it the app builds exactly as before, with no Firebase code inside.
+val firebaseFile = file("google-services.json")
+val push = firebaseFile.exists()
+@Suppress("UNCHECKED_CAST")
+val firebase: Map<String, String> = if (!push) emptyMap() else {
+    val j = groovy.json.JsonSlurper().parse(firebaseFile) as Map<String, Any?>
+    val info = j["project_info"] as Map<String, Any?>
+    val client = (j["client"] as List<Map<String, Any?>>).first { c ->
+        ((c["client_info"] as Map<String, Any?>)["android_client_info"] as Map<String, Any?>)["package_name"] == "com.tabby.app"
+    }
+    mapOf(
+        "project" to info["project_id"].toString(), "sender" to info["project_number"].toString(),
+        "app" to (client["client_info"] as Map<String, Any?>)["mobilesdk_app_id"].toString(),
+        "key" to ((client["api_key"] as List<Map<String, Any?>>).first()["current_key"]).toString(),
+    )
+}
+
 android {
     namespace = "com.tabby.app"
     compileSdk = 37
@@ -21,11 +39,14 @@ android {
         applicationId = "com.tabby.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 9
-        versionName = "0.1.8"
+        versionCode = 10
+        versionName = "0.1.9"
         // The relay is public by design: it only ever sees encrypted data.
         buildConfigField("String", "RELAY_URL", "\"${local.getProperty("tabby.relayUrl", "https://tabby-sync.saurabhgmatprep.workers.dev")}\"")
         // Optional Google sign-in: set tabby.googleWebClientId in local.properties (see docs/GOOGLE_SIGN_IN.md).
+        buildConfigField("boolean", "PUSH", push.toString())
+        for (k in listOf("project", "sender", "app", "key")) buildConfigField("String", "FCM_" + k.uppercase(), "\"${firebase[k].orEmpty()}\"")
+        manifestPlaceholders["pushEnabled"] = push.toString()
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${local.getProperty("tabby.googleWebClientId", "")}\"")
     }
 
@@ -46,6 +67,7 @@ android {
         buildConfig = true
     }
     testOptions { unitTests.isReturnDefaultValues = true }
+    if (push) sourceSets.getByName("main").java.srcDir("src/push/java")
 }
 
 kotlin {
@@ -55,6 +77,10 @@ kotlin {
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 
 dependencies {
+    if (push) {
+        implementation(platform("com.google.firebase:firebase-bom:35.1.0"))
+        implementation("com.google.firebase:firebase-messaging")
+    }
     val bom = platform("androidx.compose:compose-bom:2026.12.00")
     implementation(bom)
     implementation("androidx.compose.ui:ui")

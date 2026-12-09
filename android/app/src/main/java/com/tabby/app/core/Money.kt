@@ -18,20 +18,33 @@ enum class Currency(val symbol: String, val label: String, val indian: Boolean =
 
 object Money {
     /** The currency chosen under You. Compose state, so every screen redraws when it changes. */
-    var currency by mutableStateOf(Currency.INR)
+    private var base by mutableStateOf(Currency.INR)
+    private val overrides = androidx.compose.runtime.mutableStateListOf<Pair<Any, Currency>>()
+    var currency: Currency
+        get() = overrides.lastOrNull()?.second ?: base
+        set(v) { base = v }
+
+    /** Inside a group, its own currency wins. [token] lets each screen undo only its own override. */
+    fun enter(token: Any, c: Currency) { overrides += token to c }
+    fun leave(token: Any) { overrides.removeAll { it.first === token } }
+
+    /** In a given currency, whatever the screen's own currency is (a group card in a list of groups). */
+    fun format(paise: Long, compact: Boolean, code: String?): String = fmt(paise, compact, code?.let(Currency::of) ?: currency)
 
     /** ₹1,800.50 style. Whole amounts drop the decimals when [compact]. */
-    fun format(paise: Long, compact: Boolean = false): String {
+    fun format(paise: Long, compact: Boolean = false): String = fmt(paise, compact, currency)
+
+    private fun fmt(paise: Long, compact: Boolean, currency: Currency): String {
         val sign = if (paise < 0) "−" else ""
         val a = abs(paise)
-        val whole = group((a / 100).toString())
+        val whole = group((a / 100).toString(), currency)
         val p = a % 100
         val sym = currency.symbol
         return if (compact && p == 0L) "$sign$sym$whole" else "$sign$sym$whole.${p.toString().padStart(2, '0')}"
     }
 
     /** Adds thousands separators to typed digits ("1234567.5"): 12,34,567 for rupees, 1,234,567 otherwise. */
-    fun group(digits: String): String {
+    fun group(digits: String, currency: Currency = this.currency): String {
         val whole = digits.substringBefore('.')
         val grouped = if (whole.length <= 3) whole
             else if (currency.indian) whole.dropLast(3).reversed().chunked(2).joinToString(",").reversed() + "," + whole.takeLast(3)

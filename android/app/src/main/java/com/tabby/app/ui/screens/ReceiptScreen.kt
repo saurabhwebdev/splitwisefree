@@ -62,6 +62,7 @@ fun ReceiptScreen(vm: AppViewModel, nav: NavController, group: String) {
     val groups by vm.groups.collectAsStateWithLifecycle()
     val me = vm.profile.collectAsStateWithLifecycle().value.id
     val g = groups.orEmpty().firstOrNull { it.id == group } ?: return
+    GroupCurrency(g.state.currency)
     val members = g.state.members
 
     var phase by rememberSaveable { mutableStateOf("pick") }
@@ -112,7 +113,7 @@ fun ReceiptScreen(vm: AppViewModel, nav: NavController, group: String) {
                         Text("Snap the bill", style = MaterialTheme.typography.titleLarge, color = c.ink)
                     }
                 }
-                Text("Tabby reads the bill on your phone, then you tap who had what. Tax and service charge are shared in proportion to what each person ordered.",
+                Text("Tabby reads the bill on your phone. Tap who had what, or leave it and friends claim their own dishes on their phones. Tax and service charge follow what each person ordered.",
                     style = MaterialTheme.typography.bodyMedium, color = c.ink2)
                 problem?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = c.owe) }
                 Spacer(Modifier.weight(1f))
@@ -131,9 +132,11 @@ fun ReceiptScreen(vm: AppViewModel, nav: NavController, group: String) {
                 members = members, me = me, items = items, extras = extras, title = title, onTitle = { title = it.take(40) },
                 paidBy = paidBy, onPaidBy = { paidBy = it; h.tick() }, totalText = totalText, onTotal = { totalText = it }, problem = problem,
                 modifier = Modifier.weight(1f),
-            ) { total, shares ->
+            ) { total, lines ->
                 h.confirm()
-                vm.launch { vm.repo.saveExpense(group, null, title.ifBlank { "Bill" }, total, paidBy, shares, "food") }
+                val billItems = lines.map { com.tabby.app.sync.BillItem(it.name.ifBlank { "Item" }, parseSigned(it.amount)!!) }
+                val claims = lines.withIndex().filter { it.value.who.isNotEmpty() }.associate { it.index to it.value.who.toList() }
+                vm.launch { vm.repo.addBill(group, title.ifBlank { "Bill" }, paidBy, billItems, total, claims) }
                 if (!nav.popBackStack(Routes.ADD, inclusive = true)) nav.popBackStack()
             }
         }
@@ -144,7 +147,7 @@ fun ReceiptScreen(vm: AppViewModel, nav: NavController, group: String) {
 private fun Review(
     members: List<com.tabby.app.sync.Member>, me: String, items: MutableList<BillLine>, extras: MutableList<BillLine>,
     title: String, onTitle: (String) -> Unit, paidBy: String, onPaidBy: (String) -> Unit,
-    totalText: String, onTotal: (String) -> Unit, problem: String?, modifier: Modifier, onSave: (Long, Map<String, Long>) -> Unit,
+    totalText: String, onTotal: (String) -> Unit, problem: String?, modifier: Modifier, onSave: (Long, List<BillLine>) -> Unit,
 ) {
     val c = Tabby.c
     val h = rememberHaptics()
@@ -153,7 +156,8 @@ private fun Review(
     val lineSum = live.sumOf { parseSigned(it.amount) ?: 0L } + extras.sumOf { parseSigned(it.amount) ?: 0L }
     val total = parseSigned(totalText) ?: lineSum
     val gap = total - lineSum
-    val shares = if (live.isEmpty() || total <= 0) null else BillSplit.shares(live.map { parseSigned(it.amount)!! }, live.map { it.who }, total)
+    val shares = if (live.isEmpty() || total <= 0 || live.any { (parseSigned(it.amount) ?: 0L) < 0 }) null
+        else BillSplit.shares(live.map { parseSigned(it.amount)!! }, live.map { it.who.ifEmpty { setOf(paidBy) } }, total)
 
     Column(modifier) {
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -170,7 +174,10 @@ private fun Review(
             }
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Who had what", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = c.ink)
+                    Column(Modifier.weight(1f)) {
+                        Text("Who had what", style = MaterialTheme.typography.titleMedium, color = c.ink)
+                        Text("Skip any, friends can claim theirs later", style = MaterialTheme.typography.bodySmall, color = c.ink2)
+                    }
                     Text("Everyone shares all", Modifier.clip(CircleShape).background(c.card).pressable {
                         h.tick(); val all = members.map { it.id }.toSet(); for (i in items.indices) items[i] = items[i].copy(who = all)
                     }.padding(horizontal = 12.dp, vertical = 7.dp), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.ink,
@@ -226,9 +233,9 @@ private fun Review(
         Box(Modifier.padding(20.dp, 8.dp, 20.dp, 16.dp)) {
             BigButton(when {
                 live.isEmpty() -> "Add the items first"
-                unassigned > 0 -> "Tap who had $unassigned more ${if (unassigned == 1) "item" else "items"}"
+                unassigned > 0 -> "Save · friends claim $unassigned ${if (unassigned == 1) "dish" else "dishes"}"
                 else -> "Save · split ${Money.format(total)}"
-            }, enabled = shares != null) { shares?.let { onSave(total, it) } }
+            }, enabled = shares != null) { if (shares != null) onSave(total, live) }
         }
     }
 }

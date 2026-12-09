@@ -54,4 +54,13 @@ class MoneyTest {
         assertEquals("1800.50", Money.plain(180050))
         assertEquals("1800", inCurrency(Currency.USD) { Money.plain(180000) })
     }
+
+    @Test fun `a group's own currency wins inside it, and only there`() {
+        Money.currency = Currency.INR
+        assertEquals("€1,234,567", Money.format(123456700, true, "EUR"))
+        val t = Any(); Money.enter(t, Currency.USD)
+        assertEquals("$5", Money.format(500, true))
+        Money.leave(t)
+        assertEquals("₹5", Money.format(500, true))
+    }
 }

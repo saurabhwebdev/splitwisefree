@@ -12,4 +12,6 @@ import kotlinx.coroutines.SupervisorJob
 class TabbyApp : Application() {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val repo: Repo by lazy { Repo(TabbyDb.open(this).dao(), Prefs(this), HttpRelay(BuildConfig.RELAY_URL), scope) }
+
+    override fun onCreate() { super.onCreate(); com.tabby.app.data.Push.start(this) }
 }

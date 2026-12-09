@@ -131,6 +131,8 @@ fun AddExpenseScreen(vm: AppViewModel, nav: NavController, group: String, expens
     val shake = remember { Animatable(0f) }
     var loaded by rememberSaveable(gid) { mutableStateOf(false) }
     var date by rememberSaveable(gid) { mutableStateOf<Long?>(null) }
+    var monthly by rememberSaveable(gid) { mutableStateOf(false) }
+    GroupCurrency(g.state.currency)
     var pickDate by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     LaunchedEffect(editing?.id) {
@@ -152,7 +154,11 @@ fun AddExpenseScreen(vm: AppViewModel, nav: NavController, group: String, expens
             }
             is ExpenseForm.Out.Ok -> {
                 h.confirm()
-                vm.launch { vm.repo.saveExpense(gid, editing?.id, title, out.amount, paidBy, out.shares, category, date) }
+                val at = date ?: System.currentTimeMillis()
+                if (monthly && editing == null) vm.launch {
+                    vm.repo.setRecurring(gid, title, out.amount, paidBy, out.shares, category, java.util.Calendar.getInstance().apply { timeInMillis = at }.get(java.util.Calendar.DAY_OF_MONTH), at)
+                    vm.repo.fillRecurring()
+                } else vm.launch { vm.repo.saveExpense(gid, editing?.id, title, out.amount, paidBy, out.shares, category, date) }
                 nav.popBackStack()
             }
         }
@@ -225,6 +231,7 @@ fun AddExpenseScreen(vm: AppViewModel, nav: NavController, group: String, expens
                     Text(dayLabel(date ?: System.currentTimeMillis()), color = c.brandText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                         fontFamily = MaterialTheme.typography.labelLarge.fontFamily)
                 }
+                if (editing == null) SmallChip(if (monthly) "Repeats monthly ✓" else "Repeat monthly", monthly) { monthly = !monthly; h.tick() }
                 categories.forEach { (k, label) -> SmallChip(label, category == k) { category = k; h.tick() } }
             }
             Spacer(Modifier.weight(1f))

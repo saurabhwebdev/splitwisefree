@@ -8,6 +8,7 @@ import org.junit.Test
 /** A relay that behaves like the real Worker: append-only, idempotent, cursor-paged. */
 class FakeRelay : Relay {
     val logs = mutableMapOf<String, MutableList<Relay.Item>>()
+    var pulls = 0
     var failNext = false
     override suspend fun push(groupId: String, token: String, items: List<Relay.Item>): Long {
         if (failNext) { failNext = false; throw java.io.IOException("offline") }
@@ -16,6 +17,7 @@ class FakeRelay : Relay {
         return log.size.toLong()
     }
     override suspend fun pull(groupId: String, token: String, after: Long): Relay.Page {
+        pulls++
         val log = logs[groupId].orEmpty()
         val items = log.drop(after.toInt()).take(2)
         return Relay.Page(items, next = after + items.size, more = after + items.size < log.size)
@@ -83,5 +85,22 @@ class SyncEngineTest {
         SyncEngine(relay, store).sync(g, key)
         assertTrue(store.events.isEmpty())
         assertEquals(1L, store.cursor(g))
+    }
+
+    @Test fun `when nobody else wrote since the last sync, a push needs no pull`() = runTest {
+        val relay = FakeRelay(); val store = MemoryEventStore()
+        SyncEngine(relay, store).sync(g, key); relay.pulls = 0
+        store.addLocal(e("e1", "you"))
+        SyncEngine(relay, store).sync(g, key)
+        assertEquals(0, relay.pulls)
+        assertEquals(1L, store.cursor(g))
+    }
+
+    @Test fun `when someone else wrote in between, the push is followed by a pull`() = runTest {
+        val relay = FakeRelay(); val store = MemoryEventStore(); val other = MemoryEventStore()
+        other.addLocal(e("o1", "asha")); SyncEngine(relay, other).sync(g, key)
+        store.addLocal(e("e1", "you"))
+        SyncEngine(relay, store).sync(g, key)
+        assertTrue("o1" in store.events)
     }
 }

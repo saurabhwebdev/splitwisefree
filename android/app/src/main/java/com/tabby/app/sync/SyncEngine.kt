@@ -20,11 +20,16 @@ class SyncEngine(private val relay: Relay, private val store: EventStore) {
     suspend fun sync(groupId: String, key: GroupKey) {
         val token = key.relayToken()
         val out = store.unsent(groupId)
-        for (chunk in out.chunked(100)) {
-            relay.push(groupId, token, chunk.map { Relay.Item(it.id, Crypto.seal(key, it.toJson())) })
-            store.markSent(chunk.map { it.id })
-        }
         var after = store.cursor(groupId)
+        var caughtUp = out.isNotEmpty()
+        for (chunk in out.chunked(100)) {
+            val last = relay.push(groupId, token, chunk.map { Relay.Item(it.id, Crypto.seal(key, it.toJson())) })
+            store.markSent(chunk.map { it.id })
+            // The log only grew by what we just sent, so there is nothing new to pull. Saves a relay call per change.
+            if (caughtUp && last == after + chunk.size) after = last else caughtUp = false
+        }
+        if (caughtUp) { store.setCursor(groupId, after); return }
+        after = store.cursor(groupId)
         do {
             val page = relay.pull(groupId, token, after)
             val events = page.items.mapNotNull { item ->

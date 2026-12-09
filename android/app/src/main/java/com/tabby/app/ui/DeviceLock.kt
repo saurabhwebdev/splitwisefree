@@ -96,10 +96,17 @@ private object SuggestionSeen { var done = false }
 @Composable
 fun AskCamera() {
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {}
+    // With push on, ask for notifications right after the camera (Android shows one prompt at a time).
+    val notify = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {}
+    fun askNotify() {
+        if (com.tabby.app.data.Push.enabled && android.os.Build.VERSION.SDK_INT >= 33 && !CameraAsked.notify &&
+            androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) { CameraAsked.notify = true; notify.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
+    }
+    val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { askNotify() }
     androidx.compose.runtime.LaunchedEffect(Unit) {
-        if (!CameraAsked.done && !com.tabby.app.ui.screens.cameraAllowed(ctx)) { CameraAsked.done = true; ask.launch(android.Manifest.permission.CAMERA) }
+        if (!CameraAsked.done && !com.tabby.app.ui.screens.cameraAllowed(ctx)) { CameraAsked.done = true; ask.launch(android.Manifest.permission.CAMERA) } else askNotify()
     }
 }
 
-private object CameraAsked { var done = false }
+private object CameraAsked { var done = false; var notify = false }

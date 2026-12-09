@@ -43,6 +43,7 @@ interface TabbyDao {
     @Query("DELETE FROM groups WHERE id = :id") suspend fun deleteGroup(id: String)
 
     @Query("SELECT * FROM events") fun allEvents(): Flow<List<EventRow>>
+    @Query("SELECT * FROM events") suspend fun allEventsNow(): List<EventRow>
     @Query("SELECT * FROM events WHERE groupId = :groupId") fun events(groupId: String): Flow<List<EventRow>>
     @Query("SELECT * FROM events WHERE groupId = :groupId") suspend fun eventsNow(groupId: String): List<EventRow>
     @Query("SELECT * FROM events WHERE groupId = :groupId AND sent = 0") suspend fun unsent(groupId: String): List<EventRow>

@@ -7,3 +7,7 @@
 -keep class com.google.mlkit.** { *; }
 -keep class com.google.android.gms.internal.mlkit_vision_** { *; }
 -keep class com.google.android.gms.vision.** { *; }
+
+# Push (only present when built with google-services.json): found by reflection.
+-keep class com.tabby.app.push.PushSetup { public static void start(android.content.Context); }
+-dontwarn com.tabby.app.push.**

@@ -80,7 +80,15 @@ class Repo(private val dao: TabbyDao, val prefs: Prefs, private val relay: HttpR
 
     private fun myJoin() = EventBody.MemberJoined(me.id, me.name.ifBlank { "Me" }, me.upi.ifBlank { null },
         me.email.takeIf { it.isNotBlank() && me.notifyEmail },
-        notify = buildList { if (me.notifyExpense) add("expense"); if (me.notifySettle) add("settle"); if (me.notifyAdded) add("added") })
+        notify = buildList { if (me.notifyExpense) add("expense"); if (me.notifySettle) add("settle"); if (me.notifyAdded) add("added") },
+        push = prefs.pushToken.ifBlank { null })
+
+    /** A new push token: tell each group once, so pushes reach this phone. Unchanged tokens cost nothing. */
+    fun onPushToken(token: String) {
+        if (token.isBlank() || token == prefs.pushToken) return
+        prefs.pushToken = token
+        if (me.onboarded) scope.launch { dao.allGroups().forEach { emit(it.id, myJoin()) } }
+    }
 
     private var lastAt = 0L
 
@@ -89,13 +97,21 @@ class Repo(private val dao: TabbyDao, val prefs: Prefs, private val relay: HttpR
         val at = synchronized(this) { maxOf(System.currentTimeMillis(), lastAt + 1).also { lastAt = it } }
         val e = Event(newId("e_"), me.id, at, body)
         dao.insertEvents(listOf(EventRow(e.id, groupId, e.toJson(), e.at, sent = false)))
-        scope.launch { syncGroup(groupId); sendNotes(groupId, e) }
+        soon(groupId)
+        scope.launch { sendNotes(groupId, e) }
     }
 
-    suspend fun createGroup(name: String): String {
+    /** Quick changes (claiming three dishes, an undo) go to the relay as one call, not one each. */
+    private val pending = HashMap<String, kotlinx.coroutines.Job>()
+    private fun soon(groupId: String) = synchronized(pending) {
+        pending.remove(groupId)?.cancel()
+        pending[groupId] = scope.launch { kotlinx.coroutines.delay(1500); syncGroup(groupId) }
+    }
+
+    suspend fun createGroup(name: String, currency: String? = null): String {
         val id = Invite.newGroupId()
         dao.insertGroup(GroupRow(id, name.trim().take(40), GroupKey.random().encoded(), createdAt = System.currentTimeMillis()))
-        emit(id, EventBody.GroupCreated(name.trim().take(40)))
+        emit(id, EventBody.GroupCreated(name.trim().take(40), currency ?: prefs.profile.value.currency))
         emit(id, myJoin())
         return id
     }
@@ -113,7 +129,27 @@ class Repo(private val dao: TabbyDao, val prefs: Prefs, private val relay: HttpR
 
     suspend fun renameGroup(groupId: String, name: String) {
         val n = name.trim().take(40); if (n.isEmpty()) return
-        dao.renameGroup(groupId, n); emit(groupId, EventBody.GroupCreated(n))
+        dao.renameGroup(groupId, n); emit(groupId, EventBody.GroupCreated(n, state(groupId).currency))
+    }
+
+    suspend fun setGroupCurrency(groupId: String, code: String) = emit(groupId, EventBody.GroupCreated(state(groupId).name, code))
+
+    private suspend fun state(groupId: String) = GroupState.from(dao.eventsNow(groupId).mapNotNull { Event.fromJsonOrNull(it.json) })
+
+    /** Repeats an expense monthly. Returns the rule id. */
+    suspend fun setRecurring(groupId: String, title: String, amount: Long, paidBy: String, shares: Map<String, Long>, category: String, day: Int, start: Long) =
+        newId("r_").also { emit(groupId, EventBody.RecurringSet(it, title.trim().ifBlank { "Monthly" }.take(60), amount, paidBy, shares, category, day.coerceIn(1, 28), start)) }
+
+    suspend fun stopRecurring(groupId: String, ruleId: String) = emit(groupId, EventBody.RecurringStopped(ruleId))
+
+    /** Adds this month's copies of repeating expenses that this phone set up. Fixed ids mean a repeat run adds nothing. */
+    suspend fun fillRecurring(now: Long = System.currentTimeMillis()) {
+        for (g in dao.allGroups()) {
+            val s = state(g.id)
+            com.tabby.app.sync.Recurring.due(s, now).filter { d -> s.recurring.any { it.id == d.ruleId && it.author == me.id } }.forEach { d ->
+                emit(g.id, EventBody.ExpenseAdded(d.expenseId, d.title, d.amount, d.paidBy, d.shares, d.category, d.date))
+            }
+        }
     }
 
     /** Adds someone who isn't on Tabby yet, by name, so expenses can include them. */
@@ -129,6 +165,30 @@ class Repo(private val dao: TabbyDao, val prefs: Prefs, private val relay: HttpR
 
     suspend fun saveExpense(groupId: String, id: String?, title: String, amount: Long, paidBy: String, shares: Map<String, Long>, category: String, date: Long? = null) =
         emit(groupId, EventBody.ExpenseAdded(id ?: newId("x_"), title.trim().ifBlank { "Expense" }.take(60), amount, paidBy, shares, category, date))
+
+    /** A scanned bill: friends claim their own dishes later, on their own phones. */
+    suspend fun addBill(groupId: String, title: String, paidBy: String, items: List<com.tabby.app.sync.BillItem>, total: Long, claims: Map<Int, List<String>>) =
+        emit(groupId, EventBody.BillAdded(newId("x_"), title.trim().ifBlank { "Bill" }.take(60), paidBy, items, total, claims))
+
+    suspend fun claim(groupId: String, expenseId: String, index: Int, memberId: String, on: Boolean) =
+        emit(groupId, EventBody.ItemClaimed(expenseId, index, memberId, on))
+
+    sealed interface Reminded { data object Emailed : Reminded; data object TooSoon : Reminded; data class NoEmail(val text: String) : Reminded }
+
+    /** Emails one settle-up reminder, at most once a day per person. Without an email, gives text to share instead. */
+    suspend fun remind(groupId: String, to: String, amount: Long): Reminded {
+        val g = dao.group(groupId) ?: return Reminded.TooSoon
+        val state = GroupState.from(dao.eventsNow(groupId).mapNotNull { Event.fromJsonOrNull(it.json) })
+        val text = "Hey ${state.memberName(to).substringBefore(' ')}, a quick reminder: you owe me ${com.tabby.app.core.Money.format(amount, true)} for ${state.name} on Tabby. Pay by UPI from the app when you can. Thanks!"
+        val plan = NotifyPlan.reminder(state, me.id, to, amount) ?: return Reminded.NoEmail(text)
+        val key = "$groupId.$to"; val now = System.currentTimeMillis()
+        if (now - prefs.remindedAt(key) < 20 * 60 * 60 * 1000L) return Reminded.TooSoon
+        val token = GroupKey.decode(g.key)?.relayToken() ?: return Reminded.NoEmail(text)
+        runCatching { relay.notify(groupId, token, plan.note()) }
+            .onFailure { return Reminded.NoEmail(text) }
+        prefs.markReminded(key, now)
+        return Reminded.Emailed
+    }
 
     suspend fun deleteExpense(groupId: String, id: String) = emit(groupId, EventBody.ExpenseDeleted(id))
 
@@ -163,9 +223,39 @@ class Repo(private val dao: TabbyDao, val prefs: Prefs, private val relay: HttpR
         dao.insertEvents(evs.map { EventRow(it.id, id, it.toJson(), it.at, sent = true) })
     }
 
+    /** Every group, its key and its history, plus who you are, as one file. */
+    suspend fun backup(): String {
+        val p = me
+        val who = kotlinx.serialization.json.buildJsonObject {
+            put("id", kotlinx.serialization.json.JsonPrimitive(p.id)); put("name", kotlinx.serialization.json.JsonPrimitive(p.name))
+            put("upi", kotlinx.serialization.json.JsonPrimitive(p.upi)); put("email", kotlinx.serialization.json.JsonPrimitive(p.email))
+            put("currency", kotlinx.serialization.json.JsonPrimitive(p.currency))
+        }.toString()
+        return Backup.encode(dao.allGroups(), dao.allEventsNow(), who)
+    }
+
+    sealed interface Restored { data class Ok(val groups: Int) : Restored; data object NotABackup : Restored; data object SomeoneElse : Restored }
+
+    /** Brings a backup back. Groups already here are kept; their missing history is added. */
+    suspend fun restore(text: String): Restored {
+        val b = Backup.decode(text) ?: return Restored.NotABackup
+        val who = b.profileJson?.let { runCatching { kotlinx.serialization.json.Json.parseToJsonElement(it) as kotlinx.serialization.json.JsonObject }.getOrNull() }
+        fun f(k: String) = (who?.get(k) as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty()
+        val id = f("id")
+        if (id.isNotEmpty() && id != me.id) {
+            if (dao.allGroups().isNotEmpty()) return Restored.SomeoneElse
+            prefs.restoreIdentity(id, f("name").ifBlank { me.name }, f("upi"), f("email"), f("currency").ifBlank { "INR" })
+        }
+        b.groups.forEach { dao.insertGroup(it) }
+        dao.insertEvents(b.events)
+        scope.launch { syncAll() }
+        return Restored.Ok(b.groups.size)
+    }
+
     suspend fun leaveGroup(groupId: String) { dao.deleteEvents(groupId); dao.deleteGroup(groupId) }
 
     suspend fun syncAll() {
+        runCatching { fillRecurring() }
         _sync.value = SyncStatus.Syncing
         val ok = dao.allGroups().map { runCatching { syncOne(it) }.isSuccess }
         _sync.value = if (ok.all { it }) SyncStatus.Synced else SyncStatus.Offline
@@ -186,8 +276,6 @@ class Repo(private val dao: TabbyDao, val prefs: Prefs, private val relay: HttpR
         val key = GroupKey.decode(g.key) ?: return
         val state = GroupState.from(dao.eventsNow(groupId).mapNotNull { Event.fromJsonOrNull(it.json) })
         val plan = NotifyPlan.forEvent(state, e.author, e.body) ?: return
-        for (r in plan.to) runCatching {
-            relay.notify(groupId, key.relayToken(), Wire.Note(plan.title, plan.bodyFor(r.memberId), plan.group, listOf(Wire.To(r.channel, r.address))))
-        }
+        runCatching { relay.notify(groupId, key.relayToken(), plan.note()) }
     }
 }

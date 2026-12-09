@@ -54,6 +54,22 @@ class Prefs(ctx: Context) {
         ).also { com.tabby.app.core.Money.currency = com.tabby.app.core.Currency.of(it.currency) }
     }
 
+    /** This phone's Firebase push token, once push is switched on. */
+    var pushToken: String
+        get() = sp.getString("pushToken", "")!!
+        set(v) { sp.edit().putString("pushToken", v).apply() }
+
+    /** When this phone last reminded someone in a group, so reminders stay rare (and the free relay stays free). */
+    fun remindedAt(key: String): Long = sp.getLong("remind.$key", 0L)
+    fun markReminded(key: String, at: Long) { sp.edit().putLong("remind.$key", at).apply() }
+
+    /** Takes back the identity from a backup, so this phone is the same member in every group. */
+    fun restoreIdentity(id: String, name: String, upi: String, email: String, currency: String) {
+        sp.edit().putString("id", id).putString("name", name).putString("upi", upi).putString("email", email)
+            .putString("currency", currency).putBoolean("onboarded", true).commit()
+        _profile.value = read()
+    }
+
     /** Forgets everything, including the member id, as if the app was just installed. */
     fun clear() { sp.edit().clear().commit(); _profile.value = read() }
 

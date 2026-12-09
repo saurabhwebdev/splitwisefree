@@ -1,6 +1,7 @@
 package com.tabby.app.sync
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WireTest {
@@ -51,5 +52,34 @@ class NotifyPlanTest {
 
     @Test fun `quiet events send nothing`() {
         assertEquals(null, NotifyPlan.forEvent(state, "you", EventBody.ExpenseDeleted("x1")))
+    }
+
+    @Test fun `a settle-up reminder emails the person who owes`() {
+        val n = NotifyPlan.reminder(state, from = "you", to = "asha", amount = 45000)!!
+        assertEquals(listOf("asha@x.test"), n.to.map { it.address })
+        assertEquals("Saurabh is reminding you about ₹450", n.title)
+    }
+
+    @Test fun `no reminder email for someone without an email`() =
+        assertEquals(null, NotifyPlan.reminder(state, from = "you", to = "meera", amount = 45000))
+
+    @Test fun `a scanned bill asks everyone else to claim their dishes`() {
+        val b = EventBody.BillAdded("b1", "Beach Shack", "you", listOf(BillItem("Tikka", 60000)), 60000)
+        val n = NotifyPlan.forEvent(state, "you", b)!!
+        assertEquals(listOf("asha@x.test", "kabir@x.test"), n.to.map { it.address })
+    }
+
+    @Test fun `someone with push turned on gets a push instead of an email`() {
+        val pushy = state.copy(members = state.members.map { if (it.id == "you") it.copy(push = "fcm-token-123") else it })
+        val e = EventBody.ExpenseAdded("x1", "Dinner", 180000, paidBy = "asha", shares = mapOf("you" to 60000, "asha" to 60000, "kabir" to 60000))
+        val to = NotifyPlan.forEvent(pushy, "asha", e)!!.to
+        assertEquals(listOf("push:fcm-token-123", "email:kabir@x.test"), to.map { "${it.channel}:${it.address}" })
+    }
+
+    @Test fun `a whole group's notes go to the relay in one call, each with its own line`() {
+        val e = EventBody.ExpenseAdded("x1", "Dinner", 180000, paidBy = "asha", shares = mapOf("you" to 60000, "asha" to 60000, "kabir" to 60000))
+        val n = NotifyPlan.forEvent(state, "asha", e)!!.note()
+        assertEquals(listOf("me@x.test", "kabir@x.test"), n.to.map { it.address })
+        assertTrue(n.to.all { it.body!!.startsWith("You owe ₹600") })
     }
 }

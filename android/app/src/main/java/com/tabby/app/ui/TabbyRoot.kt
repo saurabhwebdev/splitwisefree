@@ -53,6 +53,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.tabby.app.ui.screens.ActivityScreen
 import com.tabby.app.ui.screens.ReceiptScreen
+import com.tabby.app.ui.screens.BillScreen
 import com.tabby.app.ui.screens.AddExpenseScreen
 import com.tabby.app.ui.screens.GroupScreen
 import com.tabby.app.ui.screens.GroupsScreen
@@ -69,11 +70,12 @@ import com.tabby.app.ui.theme.TabbyTheme
 object Routes {
     const val ONBOARD = "onboard"; const val HOME = "home"; const val GROUPS = "groups"; const val ACTIVITY = "activity"; const val YOU = "you"
     const val GROUP = "group/{id}"; const val ADD = "add?group={group}&expense={expense}"; const val SETTLE = "settle/{group}/{friend}"
-    const val INVITE = "invite/{id}"; const val JOIN = "join?link={link}"; const val NOTIFY = "notify"; const val SCAN = "scan/{group}"
+    const val INVITE = "invite/{id}"; const val JOIN = "join?link={link}"; const val NOTIFY = "notify"; const val SCAN = "scan/{group}"; const val BILL = "bill/{group}/{expense}"; const val SPEND = "spend"
     fun group(id: String) = "group/$id"
     fun add(group: String? = null, expense: String? = null) = "add?group=${group.orEmpty()}&expense=${expense.orEmpty()}"
     fun settle(group: String, friend: String) = "settle/$group/$friend"
     fun scan(group: String) = "scan/$group"
+    fun bill(group: String, expense: String) = "bill/$group/$expense"
     fun invite(id: String) = "invite/$id"
     fun join(link: String? = null) = "join?link=${android.net.Uri.encode(link.orEmpty())}"
 }
@@ -114,6 +116,8 @@ fun TabbyRoot(pendingLink: String?, consumedLink: () -> Unit, locked: Boolean = 
                     composable(Routes.ACTIVITY) { ActivityScreen(vm, nav) }
                     composable(Routes.YOU) { ProfileScreen(vm, nav) }
                     composable(Routes.GROUP) { GroupScreen(vm, nav, it.arguments?.getString("id").orEmpty()) }
+                    composable(Routes.SPEND) { com.tabby.app.ui.screens.SpendScreen(vm, nav) }
+                    composable(Routes.BILL) { BillScreen(vm, nav, it.arguments?.getString("group").orEmpty(), it.arguments?.getString("expense").orEmpty()) }
                     composable(Routes.SCAN) { ReceiptScreen(vm, nav, it.arguments?.getString("group").orEmpty()) }
                     composable(Routes.ADD) {
                         AddExpenseScreen(vm, nav, it.arguments?.getString("group").orEmpty(), it.arguments?.getString("expense").orEmpty())

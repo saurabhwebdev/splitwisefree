@@ -18,6 +18,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.clip
+import com.tabby.app.ui.pressable
+import com.tabby.app.core.Money
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -120,4 +127,47 @@ fun pickedDay(utcMidnight: Long, tz: java.util.TimeZone = java.util.TimeZone.get
     return Calendar.getInstance(tz).apply {
         clear(); set(u.get(Calendar.YEAR), u.get(Calendar.MONTH), u.get(Calendar.DAY_OF_MONTH), 12, 0)
     }.timeInMillis
+}
+
+/** Sends one settle-up reminder and tells the person what happened. */
+fun remindFriend(vm: com.tabby.app.ui.AppViewModel, ctx: android.content.Context, groupId: String, to: String, name: String, amount: Long) = vm.launch {
+    when (val r = vm.repo.remind(groupId, to, amount)) {
+        com.tabby.app.data.Repo.Reminded.Emailed -> ctx.toast("Reminder emailed to $name")
+        com.tabby.app.data.Repo.Reminded.TooSoon -> ctx.toast("You already reminded $name today")
+        is com.tabby.app.data.Repo.Reminded.NoEmail -> ctx.shareText(r.text, "Remind $name")
+    }
+}
+
+/** While this screen shows, money is written in the group's own currency. */
+@Composable
+fun GroupCurrency(code: String?) {
+    androidx.compose.runtime.DisposableEffect(code) {
+        val token = Any()
+        if (code != null) Money.enter(token, com.tabby.app.core.Currency.of(code))
+        onDispose { Money.leave(token) }
+    }
+}
+
+/** Pick a currency. Symbols only: amounts are never converted. */
+@Composable
+fun CurrencyDialog(current: com.tabby.app.core.Currency, note: String, onDismiss: () -> Unit, onPick: (com.tabby.app.core.Currency) -> Unit) {
+    val c = Tabby.c
+    androidx.compose.material3.AlertDialog(onDismiss, containerColor = c.bg, shape = RoundedCornerShape(28.dp),
+        title = { Text("Currency", style = MaterialTheme.typography.headlineSmall, color = c.ink) },
+        text = {
+            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                Text(note, style = MaterialTheme.typography.bodySmall, color = c.ink2)
+                Spacer(Modifier.height(8.dp))
+                com.tabby.app.core.Currency.entries.forEach { cur ->
+                    val on = cur == current
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (on) c.card else c.bg).pressable { onPick(cur) }
+                        .padding(horizontal = 12.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(cur.symbol.trim(), Modifier.width(44.dp), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.ink, fontFamily = MaterialTheme.typography.labelLarge.fontFamily)
+                        Text(cur.label, Modifier.weight(1f), fontSize = 15.sp, color = c.ink, fontFamily = MaterialTheme.typography.bodyMedium.fontFamily)
+                        if (on) androidx.compose.material3.Icon(com.tabby.app.ui.Ico.Check, "Selected", tint = c.ink, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onDismiss) { Text("Close", color = c.ink2) } })
 }

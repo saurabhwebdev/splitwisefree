@@ -95,4 +95,32 @@ class GroupStateTest {
 
     @Test fun `an event type this phone does not know is skipped, not fatal`() =
         assertEquals(null, Event.fromJsonOrNull("""{"id":"z","author":"a","at":1,"body":{"t":"from-the-future"}}"""))
+
+    private fun bill(claims: Map<Int, List<String>> = emptyMap()) = ev("you", EventBody.BillAdded(
+        "b1", "Beach Shack", paidBy = "you",
+        items = listOf(BillItem("Tikka", 600), BillItem("Naan", 400)), total = 1100, claims = claims))
+
+    @Test fun `a scanned bill becomes an expense where the payer covers dishes nobody claimed yet`() {
+        val e = GroupState.from(base() + bill()).expenses.single()
+        assertEquals(1100L, e.amount)
+        assertEquals(mapOf("you" to 1100L), e.shares)
+        assertEquals(listOf(0, 1), e.bill!!.unclaimed())
+    }
+
+    @Test fun `friends claim their own dishes and their share follows`() {
+        val s = GroupState.from(base() + bill() + ev("asha", EventBody.ItemClaimed("b1", 0, "asha", true)))
+        assertEquals(mapOf("asha" to 660L, "you" to 440L), s.expenses.single().shares)
+    }
+
+    @Test fun `unclaiming gives the dish back to the payer`() {
+        val s = GroupState.from(base() + bill() + ev("asha", EventBody.ItemClaimed("b1", 0, "asha", true)) +
+            ev("asha", EventBody.ItemClaimed("b1", 0, "asha", false)))
+        assertEquals(mapOf("you" to 1100L), s.expenses.single().shares)
+    }
+
+    @Test fun `nobody can claim a dish for someone else except the payer`() {
+        val s = GroupState.from(base() + bill() + ev("rohan", EventBody.ItemClaimed("b1", 0, "asha", true)) +
+            ev("you", EventBody.ItemClaimed("b1", 1, "asha", true)))
+        assertEquals(mapOf("you" to 660L, "asha" to 440L), s.expenses.single().shares)
+    }
 }

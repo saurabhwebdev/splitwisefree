@@ -122,8 +122,8 @@ fun groupLook(g: GroupView, light: Boolean): Pair<ImageVector, Pair<Color, Color
 private fun Balance(g: GroupView) {
     val c = Tabby.c
     when {
-        g.myNet > 0 -> Text("you get ${Money.format(g.myNet, true)}", color = c.owed, style = MaterialTheme.typography.titleSmall)
-        g.myNet < 0 -> Text("you owe ${Money.format(-g.myNet, true)}", color = c.owe, style = MaterialTheme.typography.titleSmall)
+        g.myNet > 0 -> Text("you get ${Money.format(g.myNet, true, g.state.currency)}", color = c.owed, style = MaterialTheme.typography.titleSmall)
+        g.myNet < 0 -> Text("you owe ${Money.format(-g.myNet, true, g.state.currency)}", color = c.owe, style = MaterialTheme.typography.titleSmall)
         else -> Text("all square", color = c.ink2, fontSize = 14.sp, fontWeight = FontWeight.Medium, fontFamily = MaterialTheme.typography.labelLarge.fontFamily)
     }
 }

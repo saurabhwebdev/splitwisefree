@@ -84,9 +84,11 @@ fun GroupScreen(vm: AppViewModel, nav: NavController, id: String) {
     val snack = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val h = rememberHaptics()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     var leaving by remember { mutableStateOf(false) }
     var balances by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
+    var settings by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<com.tabby.app.sync.Member?>(null) }
     var payToDelete by remember { mutableStateOf<Payment?>(null) }
@@ -94,6 +96,7 @@ fun GroupScreen(vm: AppViewModel, nav: NavController, id: String) {
     if (groups != null && g == null) { LaunchedEffect(Unit) { nav.popBackStack() }; return }
     if (g == null) return
     val s = g.state
+    GroupCurrency(s.currency)
     val mine = ExpenseForm.suggestionsFor(s, me)
     val waiting = s.payments.filter { !it.confirmed && it.to == me }
     val feed: List<Any> = (s.expenses + s.payments).sortedByDescending { if (it is Expense) it.at else (it as Payment).at }
@@ -112,7 +115,7 @@ fun GroupScreen(vm: AppViewModel, nav: NavController, id: String) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconTile(Ico.Back, "Back", { nav.popBackStack() }, bg = c.bg)
                         Spacer(Modifier.weight(1f))
-                        IconTile(Ico.Leave, "Leave group", { leaving = true }, bg = c.bg)
+                        IconTile(Ico.More, "Group settings", { settings = true }, bg = c.bg)
                         Spacer(Modifier.width(8.dp))
                         IconTile(Ico.PersonAdd, "Invite people", { nav.navigate(Routes.invite(id)) }, bg = c.bg)
                     }
@@ -155,7 +158,7 @@ fun GroupScreen(vm: AppViewModel, nav: NavController, id: String) {
                 items(list, key = { if (it is Expense) it.id else (it as Payment).id }) { item ->
                     Box(Modifier.padding(horizontal = 20.dp)) {
                         when (item) {
-                            is Expense -> SwipeExpense(item, s, me, onOpen = { nav.navigate(Routes.add(id, item.id)) }) {
+                            is Expense -> SwipeExpense(item, s, me, onOpen = { nav.navigate(if (item.bill != null) Routes.bill(id, item.id) else Routes.add(id, item.id)) }) {
                                 vm.launch { vm.repo.deleteExpense(id, item.id) }
                                 scope.launch {
                                     val r = snack.showSnackbar("Deleted ${item.title}", "Undo", duration = SnackbarDuration.Short)
@@ -220,6 +223,10 @@ fun GroupScreen(vm: AppViewModel, nav: NavController, id: String) {
                         .pressable { balances = false; nav.navigate(Routes.settle(id, other)) }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(if (iPay) "You pay ${s.memberName(other)}" else "${s.memberName(other)} pays you", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = c.ink)
                         Text(Money.format(p.amount, true), style = MaterialTheme.typography.titleMedium, color = if (iPay) c.owe else c.owed)
+                        if (!iPay) Text("Remind", Modifier.padding(start = 8.dp).clip(CircleShape).background(c.bg).pressable {
+                            remindFriend(vm, ctx, id, other, s.memberName(other).substringBefore(' '), p.amount)
+                        }.padding(horizontal = 10.dp, vertical = 6.dp), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.ink,
+                            fontFamily = MaterialTheme.typography.labelLarge.fontFamily)
                         Icon(Ico.Chevron, null, tint = c.ink2, modifier = Modifier.padding(start = 6.dp).size(18.dp))
                     }
                 }
@@ -227,6 +234,7 @@ fun GroupScreen(vm: AppViewModel, nav: NavController, id: String) {
         }
     }
 
+    if (settings) GroupSettings(vm, g, onRename = { renaming = true }, onLeave = { leaving = true }) { settings = false }
     if (renaming) EditDialog("Group name", g.name, "Group name", { it.isNotBlank() }, null, { renaming = false }) { v ->
         h.confirm(); vm.launch { vm.repo.renameGroup(id, v) }
     }
@@ -293,8 +301,10 @@ fun ExpenseRow(e: Expense, s: GroupState, me: String, onClick: () -> Unit) {
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(e.title, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = c.ink, maxLines = 1, fontFamily = MaterialTheme.typography.bodyLarge.fontFamily)
-            Text("${if (e.paidBy == me) "You" else s.memberName(e.paidBy)} paid ${Money.format(e.amount, true)}",
-                style = MaterialTheme.typography.bodySmall, color = c.ink2, maxLines = 1)
+            val open = e.bill?.unclaimed()?.size ?: 0
+            Text("${if (e.paidBy == me) "You" else s.memberName(e.paidBy)} paid ${Money.format(e.amount, true)}" +
+                if (open > 0) " · $open ${if (open == 1) "dish" else "dishes"} to claim" else "",
+                style = MaterialTheme.typography.bodySmall, color = if (open > 0) c.brandText else c.ink2, maxLines = 1)
         }
         val (amt, cap, col) = when {
             lent > 0 -> Triple(Money.format(lent, true), "you lent", c.owed)

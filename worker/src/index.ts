@@ -2,9 +2,10 @@ import { DurableObject } from "cloudflare:workers";
 import { handle } from "./api";
 import { GroupRoom } from "./room";
 import { emailChannel, workerMailer, type EmailEnv } from "./channels/email";
+import { pushChannel, type PushEnv } from "./channels/push";
 import type { KV } from "./relay";
 
-export interface Env extends EmailEnv {
+export interface Env extends EmailEnv, PushEnv {
   GROUPS: DurableObjectNamespace<TabbyGroup>;
   NOTIFY_DAILY_QUOTA?: string;
 }
@@ -27,7 +28,7 @@ export default {
     try {
       return await handle(req, {
         room: (gid) => env.GROUPS.get(env.GROUPS.idFromName(gid)),
-        channels: () => [emailChannel(env, workerMailer)],
+        channels: () => [emailChannel(env, workerMailer), pushChannel(env)],
       });
     } catch (e) {
       console.error(e);

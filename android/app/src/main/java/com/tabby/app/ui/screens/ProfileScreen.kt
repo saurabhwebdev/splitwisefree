@@ -43,6 +43,23 @@ fun ProfileScreen(vm: AppViewModel, nav: NavController) {
     val c = Tabby.c
     val h = rememberHaptics()
     val ctx = LocalContext.current
+    val saveBackup = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) vm.launch {
+            val text = vm.repo.backup()
+            val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { ctx.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray()) } }.isSuccess }
+            ctx.toast(if (ok) "Backup saved. Keep it private: it can open your groups." else "Couldn't save the backup")
+        }
+    }
+    val openBackup = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) vm.launch {
+            val text = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() } }.getOrNull() }
+            ctx.toast(when (val r = if (text == null) com.tabby.app.data.Repo.Restored.NotABackup else vm.repo.restore(text)) {
+                is com.tabby.app.data.Repo.Restored.Ok -> "Restored ${r.groups} ${if (r.groups == 1) "group" else "groups"}"
+                com.tabby.app.data.Repo.Restored.NotABackup -> "That file isn't a Tabby backup"
+                com.tabby.app.data.Repo.Restored.SomeoneElse -> "That backup belongs to someone else. Delete this phone's data first to use it."
+            })
+        }
+    }
     val scope = rememberCoroutineScope()
     val p by vm.profile.collectAsStateWithLifecycle()
     val groups by vm.groups.collectAsStateWithLifecycle()
@@ -103,6 +120,8 @@ fun ProfileScreen(vm: AppViewModel, nav: NavController) {
             }
         }
         Group {
+            Item("Back up to a file", "Drive, Downloads, anywhere") { saveBackup.launch("Tabby backup ${java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())}.json") }
+            Item("Restore from a backup", null) { openBackup.launch(arrayOf("application/json", "application/octet-stream", "text/plain", "*/*")) }
             Item("Export to CSV", null) {
                 val rows = groups.orEmpty().flatMap { g ->
                     g.state.expenses.map { e ->
