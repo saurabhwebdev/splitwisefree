@@ -17,7 +17,7 @@ class ExportTest {
         val lines = Export.csv(s, TimeZone.getTimeZone("UTC")).lines()
         assertEquals("Date,What,Category,Amount,Paid by,Saurabh,Asha", lines[0])
         assertEquals("2025-12-06,\"Dinner, \"\"beach\"\"\",food,1000.00,Asha,500.00,500.00", lines[1])
-        assertEquals("2025-12-07,Payment,settle,500.00,Saurabh,,", lines[2])
+        assertEquals("2025-12-07,Payment to Asha,settle,500.00,Saurabh,,", lines[2])
     }
 
     @Test fun `the summary lists what each person paid, their share and where they stand`() {

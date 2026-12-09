@@ -28,7 +28,7 @@ data class ActivityItem(val id: String, val groupId: String, val groupName: Stri
 fun friendsOf(me: String, groups: List<GroupView>): List<FriendView> {
     val total = LinkedHashMap<String, Long>(); val names = HashMap<String, String>(); val where = HashMap<String, MutableList<String>>()
     for (g in groups) {
-        val plan = Ledger.simplify(g.state.net())
+        val plan = Ledger.simplify(g.state.outstanding())
         for (m in g.state.members) if (m.id != me) {
             names[m.id] = m.name
             val owed = plan.filter { it.from == m.id && it.to == me }.sumOf { it.amount } - plan.filter { it.from == me && it.to == m.id }.sumOf { it.amount }
@@ -61,7 +61,7 @@ class Repo(private val dao: TabbyDao, val prefs: Prefs, private val relay: HttpR
         gs.map { g ->
             val st = GroupState.from(byGroup[g.id].orEmpty().mapNotNull { Event.fromJsonOrNull(it.json) })
                 .let { if (it.name.isBlank()) it.copy(name = g.name) else it }
-            GroupView(g.id, st, st.net()[p.id] ?: 0L, g.createdAt)
+            GroupView(g.id, st, st.outstanding()[p.id] ?: 0L, g.createdAt)
         }
     }
 
@@ -166,6 +166,8 @@ class Repo(private val dao: TabbyDao, val prefs: Prefs, private val relay: HttpR
     suspend fun saveExpense(groupId: String, id: String?, title: String, amount: Long, paidBy: String, shares: Map<String, Long>, category: String, date: Long? = null) =
         emit(groupId, EventBody.ExpenseAdded(id ?: newId("x_"), title.trim().ifBlank { "Expense" }.take(60), amount, paidBy, shares, category, date))
 
+    suspend fun restoreExpense(groupId: String, e: com.tabby.app.sync.Expense) = emit(groupId, EventBody.restore(e, newId("x_")))
+
     /** A scanned bill: friends claim their own dishes later, on their own phones. */
     suspend fun addBill(groupId: String, title: String, paidBy: String, items: List<com.tabby.app.sync.BillItem>, total: Long, claims: Map<Int, List<String>>) =
         emit(groupId, EventBody.BillAdded(newId("x_"), title.trim().ifBlank { "Bill" }.take(60), paidBy, items, total, claims))
@@ -261,7 +263,7 @@ class Repo(private val dao: TabbyDao, val prefs: Prefs, private val relay: HttpR
         _sync.value = if (ok.all { it }) SyncStatus.Synced else SyncStatus.Offline
     }
 
-    private suspend fun syncGroup(groupId: String) {
+    suspend fun syncGroup(groupId: String) {
         val g = dao.group(groupId) ?: return
         _sync.value = if (runCatching { syncOne(g) }.isSuccess) SyncStatus.Synced else SyncStatus.Offline
     }

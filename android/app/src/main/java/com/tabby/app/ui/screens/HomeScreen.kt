@@ -55,6 +55,7 @@ fun HomeScreen(vm: AppViewModel, nav: NavController) {
     val groups by vm.groups.collectAsStateWithLifecycle()
     val profile by vm.profile.collectAsStateWithLifecycle()
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    val h = com.tabby.app.ui.rememberHaptics()
     val sync by vm.sync.collectAsStateWithLifecycle()
     val gs = groups.orEmpty()
     val friends = vm.repo.friends(gs)
@@ -79,6 +80,21 @@ fun HomeScreen(vm: AppViewModel, nav: NavController) {
                 Spacer(Modifier.height(20.dp))
             }
             item { BalanceCard(owed - owe, owed, owe); Spacer(Modifier.height(20.dp)) }
+            gs.firstNotNullOfOrNull { g -> g.state.payments.firstOrNull { !it.confirmed && it.to == profile.id }?.let { g to it } }?.let { (g, p) ->
+                item {
+                    val who = g.state.memberName(p.from).substringBefore(' ')
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.owedSoft).pressable { nav.navigate(Routes.group(g.id)) }
+                        .padding(start = 16.dp, end = 10.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("$who says they paid you ${Money.format(p.amount, true)}. Check your bank app, then confirm.", Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium, color = c.ink)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Got it", Modifier.clip(CircleShape).background(c.owed).pressable { h.confirm(); vm.launch { vm.repo.confirmPayment(g.id, p.id) } }
+                            .padding(horizontal = 14.dp, vertical = 8.dp), color = c.bg, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                            fontFamily = MaterialTheme.typography.labelLarge.fontFamily)
+                    }
+                    Spacer(Modifier.height(20.dp))
+                }
+            }
             friends.maxByOrNull { kotlin.math.abs(it.net) }?.takeIf { it.net != 0L }?.let { f ->
                 item { Nudge(f, onSettle = { openFriend(nav, gs, profile.id, f) }) { remindFriendAnywhere(vm, ctx, gs, profile.id, f) }; Spacer(Modifier.height(20.dp)) }
             }

@@ -65,9 +65,9 @@ class SettleSuggestionsTest {
         assertEquals(Triple("me", "a", 100L), mine[0].let { Triple(it.from, it.to, it.amount) })
     }
 
-    @Test fun `unconfirmed payments do not reduce what I owe yet`() {
+    @Test fun `a payment I already sent is not suggested again while it waits for confirmation`() {
         val s = state(Expense("1", "Hotel", 200, "a", mapOf("me" to 100L, "a" to 100L), "stay", 1, "a"),
             pays = listOf(Payment("p", "me", "a", 100, confirmed = false, at = 2)))
-        assertEquals(100L, ExpenseForm.suggestionsFor(s, "me").single().amount)
+        assertEquals(emptyList<Any>(), ExpenseForm.suggestionsFor(s, "me"))
     }
 }

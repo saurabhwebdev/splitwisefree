@@ -80,7 +80,7 @@ fun ActivityScreen(vm: AppViewModel, nav: NavController) {
             }
             if (searching) item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Field(text, { text = it.take(40) }, placeholder = "Search expenses or groups")
+                    Field(text, { text = it.take(40) }, placeholder = "Search expenses or groups", autoFocus = true)
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         categories.forEach { (k, label) -> FilterChip(label, cat == k) { cat = if (cat == k) null else k } }
                     }

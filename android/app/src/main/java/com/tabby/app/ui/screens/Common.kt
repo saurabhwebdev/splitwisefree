@@ -45,6 +45,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
@@ -66,10 +67,12 @@ import java.util.Locale
 fun Field(
     value: String, onChange: (String) -> Unit, label: String? = null, placeholder: String = "",
     modifier: Modifier = Modifier, keyboard: KeyboardType = KeyboardType.Text, error: String? = null, singleLine: Boolean = true,
-    filled: Boolean = false, big: Boolean = false,
+    filled: Boolean = false, big: Boolean = false, autoFocus: Boolean = false,
 ) {
     val c = Tabby.c
     var focused by remember { mutableStateOf(false) }
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    if (autoFocus) androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     Column(modifier.fillMaxWidth()) {
         if (label != null) { Text(label, style = MaterialTheme.typography.labelMedium, color = c.ink2); Spacer(Modifier.height(6.dp)) }
         val ring = when { error != null -> c.owe; focused -> c.brand; else -> c.field }
@@ -78,7 +81,7 @@ fun Field(
             .border(if (focused || error != null) 1.5.dp else 1.dp, ring, RoundedCornerShape(16.dp))
             .padding(horizontal = if (big) 18.dp else 16.dp, vertical = 13.dp), contentAlignment = Alignment.CenterStart) {
             if (value.isEmpty()) Text(placeholder, style = style, color = c.ink2.copy(alpha = 0.7f))
-            BasicTextField(value, onChange, Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
+            BasicTextField(value, onChange, Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { focused = it.isFocused },
                 textStyle = style.copy(color = c.ink), singleLine = singleLine,
                 cursorBrush = SolidColor(c.brand), keyboardOptions = KeyboardOptions(keyboardType = keyboard))
         }

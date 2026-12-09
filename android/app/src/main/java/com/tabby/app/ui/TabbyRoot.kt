@@ -38,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -83,6 +84,8 @@ object Routes {
 @Composable
 fun TabbyRoot(pendingLink: String?, consumedLink: () -> Unit, locked: Boolean = false, onUnlock: () -> Unit = {}) {
     val vm: AppViewModel = viewModel()
+    // Pull what friends added while the app was in the background, each time it comes back.
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_START) { vm.refresh() }
     val profile by vm.profile.collectAsStateWithLifecycle()
     TabbyTheme(profile.theme) {
         val view = androidx.compose.ui.platform.LocalView.current
@@ -95,7 +98,8 @@ fun TabbyRoot(pendingLink: String?, consumedLink: () -> Unit, locked: Boolean = 
         }
         CompositionLocalProvider(LocalHapticsOn provides profile.haptics) {
             val nav = rememberNavController()
-            val start = if (profile.onboarded) Routes.HOME else Routes.ONBOARD
+            // Fixed once: joining from an invite finishes onboarding mid-flow, and a new start would reset navigation.
+            val start = remember { if (profile.onboarded) Routes.HOME else Routes.ONBOARD }
             LaunchedEffect(pendingLink) {
                 if (pendingLink != null) { nav.navigate(Routes.join(pendingLink)); consumedLink() }
             }

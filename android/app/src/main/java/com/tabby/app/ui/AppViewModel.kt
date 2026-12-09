@@ -19,5 +19,4 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun launch(block: suspend () -> Unit) = viewModelScope.launch { block() }
     fun refresh() = launch { repo.syncAll() }
-    init { refresh() }
 }

@@ -53,6 +53,14 @@ class GroupStateTest {
         assertEquals(0L, confirmed.net().getValue("you"))
     }
 
+    @Test fun `a payment waiting for confirmation leaves nothing more to settle`() {
+        val events = base() + ev("asha", EventBody.ExpenseAdded("x1", "Dinner", 1000, "asha", mapOf("you" to 500, "asha" to 500))) +
+            ev("you", EventBody.PaymentRecorded("p1", "you", "asha", 500))
+        val s = GroupState.from(events)
+        assertEquals(0L, s.outstanding().getValue("you"))
+        assertEquals(0L, s.outstanding().getValue("asha"))
+    }
+
     @Test fun `only the person who was paid can confirm a payment`() {
         val events = base() + ev("you", EventBody.PaymentRecorded("p1", "you", "asha", 500)) + ev("you", EventBody.PaymentConfirmed("p1"))
         assertTrue(GroupState.from(events).payments.none { it.confirmed })
@@ -110,6 +118,21 @@ class GroupStateTest {
     @Test fun `friends claim their own dishes and their share follows`() {
         val s = GroupState.from(base() + bill() + ev("asha", EventBody.ItemClaimed("b1", 0, "asha", true)))
         assertEquals(mapOf("asha" to 660L, "you" to 440L), s.expenses.single().shares)
+    }
+
+    @Test fun `undoing the delete of a bill brings back its dishes and claims`() {
+        val before = GroupState.from(base() + bill() + ev("asha", EventBody.ItemClaimed("b1", 0, "asha", true))).expenses.single()
+        val after = GroupState.from(base() + bill() + ev("asha", EventBody.ItemClaimed("b1", 0, "asha", true)) +
+            ev("you", EventBody.ExpenseDeleted("b1")) + ev("you", EventBody.restore(before, "b2"))).expenses.single()
+        assertEquals(before.bill, after.bill)
+        assertEquals(before.shares, after.shares)
+        assertEquals(before.at, after.at)
+    }
+
+    @Test fun `undoing the delete of a plain expense brings it back as it was`() {
+        val x = GroupState.from(base() + ev("asha", EventBody.ExpenseAdded("x1", "Dinner", 1000, "asha", mapOf("you" to 500, "asha" to 500), "food"))).expenses.single()
+        val back = GroupState.from(base() + ev("you", EventBody.restore(x, "x2"))).expenses.single()
+        assertEquals(x.copy(id = "x2", author = "you"), back)
     }
 
     @Test fun `unclaiming gives the dish back to the payer`() {

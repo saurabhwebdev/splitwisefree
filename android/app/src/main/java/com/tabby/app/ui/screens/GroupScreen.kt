@@ -107,7 +107,9 @@ fun GroupScreen(vm: AppViewModel, nav: NavController, id: String) {
         if (only != null) nav.navigate(Routes.settle(id, if (only.from == me) only.to else only.from)) else balances = true
     }
 
-    Box(Modifier.fillMaxSize()) {
+    val sync by vm.sync.collectAsStateWithLifecycle()
+    LaunchedEffect(id) { vm.repo.syncGroup(id) }
+    androidx.compose.material3.pulltorefresh.PullToRefreshBox(sync == com.tabby.app.data.SyncStatus.Syncing, onRefresh = { vm.refresh() }, Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 120.dp)) {
             item {
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp)).background(c.brandSoft)
@@ -163,7 +165,7 @@ fun GroupScreen(vm: AppViewModel, nav: NavController, id: String) {
                                 scope.launch {
                                     val r = snack.showSnackbar("Deleted ${item.title}", "Undo", duration = SnackbarDuration.Short)
                                     if (r == SnackbarResult.ActionPerformed) vm.launch {
-                                        vm.repo.saveExpense(id, null, item.title, item.amount, item.paidBy, item.shares, item.category, item.at)
+                                        vm.repo.restoreExpense(id, item)
                                     }
                                 }
                             }
@@ -189,7 +191,7 @@ fun GroupScreen(vm: AppViewModel, nav: NavController, id: String) {
     if (balances) ModalBottomSheet({ balances = false }, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.bg) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 48.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Balances", style = MaterialTheme.typography.headlineSmall, color = c.ink)
-            val net = s.net()
+            val net = s.outstanding()
             s.members.forEach { m ->
                 val v = net[m.id] ?: 0L
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
@@ -310,6 +312,7 @@ fun ExpenseRow(e: Expense, s: GroupState, me: String, onClick: () -> Unit) {
             lent > 0 -> Triple(Money.format(lent, true), "you lent", c.owed)
             lent < 0 -> Triple(Money.format(-lent, true), "you owe", c.owe)
             e.shares.containsKey(me) -> Triple("", "your own", c.ink2)
+            (e.bill?.unclaimed()?.size ?: 0) > 0 -> Triple("", "claim yours", c.brandText)
             else -> Triple("", "not involved", c.ink2)
         }
         Column(horizontalAlignment = Alignment.End) {

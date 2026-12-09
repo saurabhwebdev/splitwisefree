@@ -18,7 +18,7 @@ object Export {
         val rows = (s.expenses.map { e ->
             e.at to listOf(day.format(e.at), e.title, e.category, amt(e.amount), s.memberName(e.paidBy)) + s.members.map { m -> e.shares[m.id]?.let(::amt).orEmpty() }
         } + s.payments.filter { it.confirmed }.map { p ->
-            p.at to listOf(day.format(p.at), "Payment", "settle", amt(p.amount), s.memberName(p.from)) + s.members.map { "" }
+            p.at to listOf(day.format(p.at), "Payment to ${s.memberName(p.to)}", "settle", amt(p.amount), s.memberName(p.from)) + s.members.map { "" }
         }).sortedBy { it.first }.map { it.second }
         return (listOf(head) + rows).joinToString("\n") { r -> r.joinToString(",") { q(it) } }
     }

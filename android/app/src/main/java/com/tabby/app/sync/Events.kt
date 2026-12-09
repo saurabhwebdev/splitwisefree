@@ -7,6 +7,13 @@ import kotlinx.serialization.json.Json
 
 @Serializable
 sealed interface EventBody {
+    companion object {
+        /** Brings a deleted expense back under a new id, as it was: a bill keeps its dishes and who claimed them. */
+        fun restore(e: Expense, id: String): EventBody = e.bill?.let { b ->
+            BillAdded(id, e.title, e.paidBy, b.items, b.total,
+                b.claims.withIndex().filter { it.value.isNotEmpty() }.associate { it.index to it.value.sorted() }, e.at)
+        } ?: ExpenseAdded(id, e.title, e.amount, e.paidBy, e.shares, e.category, e.at)
+    }
     @Serializable @SerialName("group") data class GroupCreated(val name: String, val currency: String? = null) : EventBody
     @Serializable @SerialName("member") data class MemberJoined(val memberId: String, val name: String, val upi: String? = null, val email: String? = null, val notify: List<String>? = null, val push: String? = null) : EventBody
     @Serializable @SerialName("expense") data class ExpenseAdded(
@@ -70,6 +77,12 @@ data class GroupState(
     fun net(): Map<String, Long> = Ledger.net(
         expenses.map { Ledger.Expense(it.paidBy, it.shares) },
         payments.filter { it.confirmed }.map { Ledger.Payment(it.from, it.to, it.amount) },
+    )
+
+    /** Balances as if every payment already sent had been confirmed: what is still left to settle. */
+    fun outstanding(): Map<String, Long> = Ledger.net(
+        expenses.map { Ledger.Expense(it.paidBy, it.shares) },
+        payments.map { Ledger.Payment(it.from, it.to, it.amount) },
     )
 
     fun memberName(id: String) = members.firstOrNull { it.id == id }?.name ?: "Someone"

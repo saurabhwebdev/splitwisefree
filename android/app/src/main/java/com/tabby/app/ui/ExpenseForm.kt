@@ -41,7 +41,7 @@ object ExpenseForm {
 
     /** The simplified settle-up payments that involve [me]. Only confirmed payments count. */
     fun suggestionsFor(s: GroupState, me: String): List<Ledger.Payment> =
-        Ledger.simplify(s.net()).filter { it.from == me || it.to == me }
+        Ledger.simplify(s.outstanding()).filter { it.from == me || it.to == me }
 
     /** The save button says what this expense means for me. */
     fun saveLabel(me: String, paidBy: String, amount: Long, shares: Map<String, Long>): String {
