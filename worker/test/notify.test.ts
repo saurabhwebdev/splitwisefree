@@ -87,3 +87,31 @@ describe("email channel", () => {
     await expect(ch.send({ channel: "email", address: "not-an-email" }, note)).rejects.toThrow(/address/);
   });
 });
+
+describe("email channel via Resend", () => {
+  const env = { RESEND_API_KEY: "re_test", EMAIL_FROM: "tabby@ruvizo.com", EMAIL_REPLY_TO: "tabby@ruvizo.com", EMAIL_FROM_NAME: "Tabby" };
+
+  it("is configured with a Resend key and From address, even without SMTP", () => {
+    expect(emailChannel(env, async () => {}).isConfigured()).toBe(true);
+    expect(emailChannel({ ...env, EMAIL_FROM: "" }, async () => {}).isConfigured()).toBe(false);
+  });
+
+  it("posts to the Resend API from Tabby <tabby@ruvizo.com> and never uses SMTP", async () => {
+    const posts: [string, RequestInit][] = [];
+    let smtp = 0;
+    const ch = emailChannel(env, async () => { smtp++; }, async (u, i) => { posts.push([u, i]); return new Response("{}", { status: 200 }); });
+    await ch.send({ channel: "email", address: "friend@x.test" }, { title: "Asha added Dinner", body: "You owe ₹450.", group: "Goa trip" });
+    expect(smtp).toBe(0);
+    expect(posts[0][0]).toBe("https://api.resend.com/emails");
+    expect((posts[0][1].headers as Record<string, string>).authorization).toBe("Bearer re_test");
+    const body = JSON.parse(posts[0][1].body as string);
+    expect(body).toMatchObject({ from: "Tabby <tabby@ruvizo.com>", to: ["friend@x.test"], subject: "Asha added Dinner", reply_to: "tabby@ruvizo.com" });
+    expect(body.text).toContain("You owe ₹450.");
+    expect(body.html).toContain("Tabby");
+  });
+
+  it("fails loudly when Resend refuses, so dispatch counts it as failed", async () => {
+    const ch = emailChannel(env, async () => {}, async () => new Response("no", { status: 422 }));
+    await expect(ch.send({ channel: "email", address: "f@x.test" }, { title: "Hi", body: "x" })).rejects.toThrow("resend 422");
+  });
+});

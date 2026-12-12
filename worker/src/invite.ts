@@ -27,7 +27,7 @@ export function invitePage(gid: string, name: string): string {
 <h1 style="font:700 28px/1.2 ${F};letter-spacing:-.02em;margin:24px 0 8px">${title}</h1>
 <p style="color:#6B6863;margin:0 0 28px">Tap below to open the group in the Tabby app.</p>
 <a id="open" href="#" style="display:block;background:#F2683C;color:#1C1B1A;text-decoration:none;font-weight:600;padding:16px;border-radius:999px">Open in Tabby</a>
-<p style="color:#6B6863;font-size:14px;margin-top:24px">Don't have Tabby yet? Ask the person who invited you for the app, install it, then tap this link again.</p>
+<p style="color:#6B6863;font-size:14px;margin-top:24px">Don't have Tabby yet? <a href="https://tabby.ruvizo.com/download" style="color:#C94F24;font-weight:600">Get it free for Android</a>, install it, then tap this link again.</p>
 </main>
 <script>
 var app = "tabby://join/${encodeURIComponent(gid)}" + location.search + location.hash;

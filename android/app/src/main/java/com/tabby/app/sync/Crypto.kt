@@ -55,17 +55,19 @@ object Crypto {
 }
 
 /**
- * https://<relay>/j/<groupId>?n=<name>#<key>. A normal https link so chat apps make it tappable; the app
- * opens it directly (App Links) or the relay page hands it on. The key sits after '#', so no server sees it.
- * Older tabby://join/... links still parse.
+ * https://tabby.ruvizo.com/j/<groupId>?n=<name>#<key>. A normal https link so chat apps make it tappable; the app
+ * opens it directly (App Links) or the web page hands it on. The key sits after '#', so no server sees it.
+ * Older links on the relay's own address and tabby://join/... links still parse.
  */
 data class Invite(val groupId: String, val name: String, val key: GroupKey) {
     fun toLink(): String = "$WEB$groupId?n=${URLEncoder.encode(name, "UTF-8").replace("+", "%20")}#${key.encoded()}"
 
     companion object {
-        const val WEB = "https://tabby-sync.saurabhgmatprep.workers.dev/j/"
+        const val WEB = "https://tabby.ruvizo.com/j/"
+        /** Where invites pointed before 0.1.11. Still accepted so old links keep working. */
+        const val LEGACY_WEB = "https://tabby-sync.saurabhgmatprep.workers.dev/j/"
         private const val BODY = """([A-Za-z0-9_-]{8,64})\?n=([^#\s]*)#([A-Za-z0-9_-]{43})"""
-        private val LINK = Regex("""(?:${Regex.escape(WEB)}|tabby://join/)$BODY""")
+        private val LINK = Regex("""(?:${Regex.escape(WEB)}|${Regex.escape(LEGACY_WEB)}|tabby://join/)$BODY""")
 
         /** The first invite link anywhere in [text], such as a whole WhatsApp message. */
         fun find(text: String): Invite? = LINK.findAll(text).firstNotNullOfOrNull { parse(it.value) }

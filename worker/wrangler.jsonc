@@ -12,10 +12,13 @@
     "SMTP_HOST": "smtp.gmail.com",
     "SMTP_PORT": "465",
     "EMAIL_FROM_NAME": "Tabby",
+    "EMAIL_FROM": "tabby@ruvizo.com",
+    "EMAIL_REPLY_TO": "tabby@ruvizo.com",
     "NOTIFY_DAILY_QUOTA": "100",
-    "LOGO_URL": "https://tabby-sync.saurabhgmatprep.workers.dev/logo.png"
+    "LOGO_URL": "https://tabby.ruvizo.com/icon-192.png"
   }
-  // Secrets (never in this file): SMTP_USER, SMTP_PASSWORD
+  // Secrets (never in this file): RESEND_API_KEY (preferred; sends as EMAIL_FROM), or the SMTP fallback SMTP_USER, SMTP_PASSWORD
+  //   npx wrangler secret put RESEND_API_KEY
   //   npx wrangler secret put SMTP_USER
   //   npx wrangler secret put SMTP_PASSWORD
 }

@@ -3,7 +3,12 @@ import type { Channel, Notification } from "../notify";
 export interface SmtpServer { host: string; port: number; secure: boolean; username: string; password: string }
 export interface OutgoingMail { from: { name: string; email: string }; to: string; subject: string; text: string; html: string }
 export type Mailer = (server: SmtpServer, mail: OutgoingMail) => Promise<void>;
-export interface EmailEnv { SMTP_HOST?: string; SMTP_PORT?: string; SMTP_USER?: string; SMTP_PASSWORD?: string; EMAIL_FROM_NAME?: string; LOGO_URL?: string }
+export interface EmailEnv {
+  SMTP_HOST?: string; SMTP_PORT?: string; SMTP_USER?: string; SMTP_PASSWORD?: string; EMAIL_FROM_NAME?: string; LOGO_URL?: string;
+  /** Resend (preferred): API key secret plus the From address, e.g. tabby@ruvizo.com. */
+  RESEND_API_KEY?: string; EMAIL_FROM?: string; EMAIL_REPLY_TO?: string;
+}
+export type Post = (url: string, init: RequestInit) => Promise<Response>;
 
 const EMAIL = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -20,17 +25,32 @@ function html(n: Notification, logo: string): string {
 </table></td></tr></table></body></html>`;
 }
 
-export function emailChannel(env: EmailEnv, mailer: Mailer): Channel {
+const useResend = (env: EmailEnv) => Boolean(env.RESEND_API_KEY && env.EMAIL_FROM && EMAIL.test(env.EMAIL_FROM));
+
+/** Sends through Resend's HTTP API when RESEND_API_KEY and EMAIL_FROM are set, otherwise over SMTP. */
+export function emailChannel(env: EmailEnv, mailer: Mailer, post: Post = (u, i) => fetch(u, i)): Channel {
   return {
     id: "email",
-    isConfigured: () => Boolean(env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASSWORD),
+    isConfigured: () => useResend(env) || Boolean(env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASSWORD),
     async send(to, n) {
       if (!EMAIL.test(to.address)) throw new Error("bad email address");
+      const name = (env.EMAIL_FROM_NAME || "Tabby").replace(/["<>\r\n]/g, "");
+      const subject = n.title.replace(/[\r\n]/g, " ").slice(0, 150);
+      const text = `${n.body}${n.group ? `\n\n${n.group}` : ""}\n\nSent by Tabby.`;
+      const body = html(n, env.LOGO_URL || "https://tabby.ruvizo.com/icon-192.png");
+      if (useResend(env)) {
+        const res = await post("https://api.resend.com/emails", {
+          method: "POST",
+          headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },
+          body: JSON.stringify({ from: `${name} <${env.EMAIL_FROM}>`, to: [to.address], subject, text, html: body, reply_to: env.EMAIL_REPLY_TO || env.EMAIL_FROM }),
+        });
+        if (!res.ok) throw new Error(`resend ${res.status}`);
+        return;
+      }
       const port = Number(env.SMTP_PORT || 465);
       await mailer(
         { host: env.SMTP_HOST!, port, secure: port === 465, username: env.SMTP_USER!, password: env.SMTP_PASSWORD! },
-        { from: { name: (env.EMAIL_FROM_NAME || "Tabby").replace(/["<>\r\n]/g, ""), email: env.SMTP_USER! }, to: to.address,
-          subject: n.title.replace(/[\r\n]/g, " ").slice(0, 150), text: `${n.body}${n.group ? `\n\n${n.group}` : ""}\n\nSent by Tabby.`, html: html(n, env.LOGO_URL || "https://tabby-sync.saurabhgmatprep.workers.dev/logo.png") },
+        { from: { name, email: env.SMTP_USER! }, to: to.address, subject, text, html: body },
       );
     },
   };

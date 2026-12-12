@@ -37,10 +37,16 @@ class CryptoTest {
 
     @Test fun `an invite link carries the group id, name and key and reads back`() {
         val link = Invite(groupId = "g_8f3a2b1c9d0e7f6a", name = "Goa trip", key = key).toLink()
-        assertTrue(link.startsWith("https://tabby-sync.saurabhgmatprep.workers.dev/j/g_8f3a2b1c9d0e7f6a?"))
+        assertTrue(link.startsWith("https://tabby.ruvizo.com/j/g_8f3a2b1c9d0e7f6a?"))
         val back = Invite.parse(link)!!
         assertEquals("Goa trip", back.name)
         assertEquals(key.encoded(), back.key.encoded())
+    }
+
+    @Test fun `links on the old relay address still work`() {
+        val old = "https://tabby-sync.saurabhgmatprep.workers.dev/j/g_8f3a2b1c9d0e7f6a?n=Goa%20trip#" + key.encoded()
+        assertEquals("Goa trip", Invite.parse(old)!!.name)
+        assertEquals("g_8f3a2b1c9d0e7f6a", Invite.find("Join us: $old")!!.groupId)
     }
 
     @Test fun `older tabby scheme links still work`() {
