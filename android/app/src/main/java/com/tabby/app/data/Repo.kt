@@ -220,9 +220,9 @@ class Repo(private val dao: TabbyDao, val prefs: Prefs, private val relay: HttpR
         val evs = listOf(
             ev(i, now - 2 * day, EventBody.GroupCreated("Goa trip")),
             ev(i, now - 2 * day + 1, EventBody.MemberJoined(i, me.name.ifBlank { "Me" }, me.upi.ifBlank { null })),
-            ev(a, now - 2 * day + 2, EventBody.MemberJoined(a, "Asha", "asha@okaxis")),
-            ev(r, now - 2 * day + 3, EventBody.MemberJoined(r, "Rohan", "rohan@okaxis")),
-            ev(k, now - day + 4, EventBody.MemberJoined(k, "Kabir", null)),
+            ev(a, now - 2 * day + 2, EventBody.MemberJoined(a, "Asha", "asha@okaxis", app = com.tabby.app.BuildConfig.VERSION_CODE)),
+            ev(r, now - 2 * day + 3, EventBody.MemberJoined(r, "Rohan", "rohan@okaxis", app = com.tabby.app.BuildConfig.VERSION_CODE)),
+            ev(k, now - day + 4, EventBody.MemberJoined(k, "Kabir", null, app = com.tabby.app.BuildConfig.VERSION_CODE)),
             ev(r, now - day, EventBody.ExpenseAdded("x_d1", "Beach shack", 240000, r, mapOf(i to 60000L, a to 60000L, r to 60000L, k to 60000L), "food")),
             ev(k, now - day + 10, EventBody.PaymentRecorded("p_d1", k, i, 50000)),
             ev(i, now - day + 11, EventBody.PaymentConfirmed("p_d1")),

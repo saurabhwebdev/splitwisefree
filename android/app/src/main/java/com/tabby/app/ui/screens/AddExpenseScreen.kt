@@ -182,7 +182,7 @@ fun AddExpenseScreen(vm: AppViewModel, nav: NavController, group: String, expens
                 if (it != mode) { inputs.clear(); if (it == Mode.Shares) members.forEach { m -> inputs[m.id] = "1" } }; mode = it }, people = people, inputs = inputs, out = out,
             onBack = { splitOpen = false }, onDone = { if (out is ExpenseForm.Out.Ok || amount.isBlank()) { splitOpen = false; error = null } else h.reject() },
         ) else Column(Modifier.fillMaxSize().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            verticalArrangement = Arrangement.spacedBy(if (short()) 8.dp else 14.dp)) {
             // Everything above the pad scrolls, so nothing is cut off on a small phone.
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(if (short()) 8.dp else 14.dp)) {
             // Close · title · group chip
@@ -312,7 +312,7 @@ private fun short() = androidx.compose.ui.platform.LocalConfiguration.current.sc
 private fun Pad(onKey: (String) -> Unit) {
     val c = Tabby.c
     val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", Keypad.DEL)
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(if (short()) 6.dp else 8.dp)) {
         keys.chunked(3).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { k ->
