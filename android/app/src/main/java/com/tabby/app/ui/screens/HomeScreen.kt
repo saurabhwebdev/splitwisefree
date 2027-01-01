@@ -25,6 +25,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,6 +65,11 @@ fun HomeScreen(vm: AppViewModel, nav: NavController) {
     val friends = vm.repo.friends(gs)
     val owed = friends.filter { it.net > 0 }.sumOf { it.net }
     val owe = -friends.filter { it.net < 0 }.sumOf { it.net }
+    var creating by remember { mutableStateOf(false) }
+    if (creating) CreateGroupDialog(onDismiss = { creating = false }) { name ->
+        creating = false
+        vm.launch { val id = vm.repo.createGroup(name); nav.navigate(Routes.group(id)) }
+    }
     val newest = gs.maxByOrNull { g -> g.state.expenses.maxOfOrNull { it.at } ?: g.createdAt }
 
     PullToRefreshBox(sync == SyncStatus.Syncing, onRefresh = { vm.refresh() }, Modifier.fillMaxSize()) {
@@ -104,7 +112,7 @@ fun HomeScreen(vm: AppViewModel, nav: NavController) {
                 groups == null -> {}
                 gs.isEmpty() -> item {
                     EmptyState("No tabs yet", "Start a group for a trip, a flat or a dinner, then share the link with friends.")
-                    BigButton("Start a group") { nav.navigate(Routes.GROUPS) }
+                    BigButton("Start a group") { creating = true }
                     Spacer(Modifier.height(10.dp))
                     BigButton("I have an invite link", primary = false) { nav.navigate(Routes.join()) }
                 }

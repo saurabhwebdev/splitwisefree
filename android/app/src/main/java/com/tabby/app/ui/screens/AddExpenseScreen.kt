@@ -109,10 +109,15 @@ fun AddExpenseScreen(vm: AppViewModel, nav: NavController, group: String, expens
     val g = gs.firstOrNull { it.id == gid }
 
     if (groups != null && gs.isEmpty()) {
+        var creating by remember { mutableStateOf(false) }
+        if (creating) CreateGroupDialog(onDismiss = { creating = false }) { name ->
+            creating = false
+            vm.launch { val id = vm.repo.createGroup(name); nav.popBackStack(); nav.navigate(Routes.group(id)) }
+        }
         Column(Modifier.fillMaxSize()) {
             TopBar("Add expense", onBack = { nav.popBackStack() }, close = true)
             EmptyState("Make a group first", "Expenses live in a group, so everyone in it sees the same numbers.")
-            Box(Modifier.padding(20.dp)) { BigButton("Go to groups") { nav.popBackStack(); nav.navigate(Routes.GROUPS) } }
+            Box(Modifier.padding(20.dp)) { BigButton("Start a group") { creating = true } }
         }
         return
     }
