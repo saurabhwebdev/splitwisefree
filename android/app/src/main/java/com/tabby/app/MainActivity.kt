@@ -29,6 +29,7 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         pendingLink = intent?.linkOrNull()
+        if (savedInstanceState == null) intent?.let(::updateIfAsked)
         if (BuildConfig.DEBUG && intent?.getBooleanExtra("seed", false) == true) {
             val repo = (application as TabbyApp).repo
             kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch { repo.seedDemo() }
@@ -38,12 +39,15 @@ class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
+        com.tabby.app.data.Updater.visible = true
+        (application as TabbyApp).scope.launch { runCatching { com.tabby.app.data.Updater.check(applicationContext) } }
         locked = lock.onStart(lockOn, System.currentTimeMillis())
         if (locked) window.decorView.post { unlock() }
     }
 
     override fun onStop() {
         super.onStop()
+        com.tabby.app.data.Updater.visible = false
         if (!asking) lock.onStop(System.currentTimeMillis())
     }
 
@@ -59,6 +63,14 @@ class MainActivity : FragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         pendingLink = intent.linkOrNull()
+        updateIfAsked(intent)
+    }
+
+    /** From the "Tabby is ready" notification. */
+    private fun updateIfAsked(i: Intent) {
+        if (i.getBooleanExtra(com.tabby.app.data.Updater.EXTRA_UPDATE, false)) (application as TabbyApp).scope.launch {
+            runCatching { com.tabby.app.data.Updater.check(applicationContext)?.let { com.tabby.app.data.Updater.install(applicationContext, it) } }
+        }
     }
 
     private fun Intent.linkOrNull() = data?.toString()?.takeIf { com.tabby.app.sync.Invite.parse(it) != null }

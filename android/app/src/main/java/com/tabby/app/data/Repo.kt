@@ -81,7 +81,14 @@ class Repo(private val dao: TabbyDao, val prefs: Prefs, private val relay: HttpR
     private fun myJoin() = EventBody.MemberJoined(me.id, me.name.ifBlank { "Me" }, me.upi.ifBlank { null },
         me.email.takeIf { it.isNotBlank() && me.notifyEmail },
         notify = buildList { if (me.notifyExpense) add("expense"); if (me.notifySettle) add("settle"); if (me.notifyAdded) add("added") },
-        push = prefs.pushToken.ifBlank { null })
+        push = prefs.pushToken.ifBlank { null }, app = com.tabby.app.BuildConfig.VERSION_CODE)
+
+    /** After an update, tell each group once which version this phone runs. */
+    suspend fun announceVersion() {
+        if (prefs.announced == com.tabby.app.BuildConfig.VERSION_CODE || !me.onboarded) return
+        prefs.announced = com.tabby.app.BuildConfig.VERSION_CODE
+        profileChanged()
+    }
 
     /** A new push token: tell each group once, so pushes reach this phone. Unchanged tokens cost nothing. */
     fun onPushToken(token: String) {

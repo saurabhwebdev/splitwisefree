@@ -13,6 +13,9 @@ export type Post = (url: string, init: RequestInit) => Promise<Response>;
 const EMAIL = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
+/** In every email, because apps before 0.1.12 have no other way to hear about a new version. */
+const DOWNLOAD = "https://tabby.ruvizo.com/download";
+
 function html(n: Notification, logo: string): string {
   const F = "Geist,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(n.title)}</title></head>
@@ -21,7 +24,7 @@ function html(n: Notification, logo: string): string {
 <tr><td style="padding:0 4px 14px;font:700 20px/1 ${F};color:#1C1B1A"><img src="${esc(logo)}" width="28" height="28" alt="Tabby" style="display:inline-block;width:28px;height:28px;border:0;border-radius:8px;vertical-align:middle;margin-right:8px">Tabby</td></tr>
 <tr><td bgcolor="#FFFFFF" style="border-radius:24px;padding:28px;font:400 16px/1.6 ${F};color:#1C1B1A">
 <div style="font:700 22px/1.3 ${F};margin:0 0 8px">${esc(n.title)}</div>${esc(n.body)}${n.group ? `<div style="margin-top:14px;color:#6B6863;font-size:14px">${esc(n.group)}</div>` : ""}</td></tr>
-<tr><td align="center" style="padding:16px;font:400 12px/1.6 ${F};color:#6B6863">Sent by Tabby. Change what you get in the app under You › Notifications.</td></tr>
+<tr><td align="center" style="padding:16px;font:400 12px/1.6 ${F};color:#6B6863">Sent by Tabby. Change what you get in the app under You › Notifications.<br><a href="${DOWNLOAD}" style="color:#C94F24">Get the latest Tabby</a>. Install it once and it keeps itself up to date.</td></tr>
 </table></td></tr></table></body></html>`;
 }
 
@@ -36,7 +39,7 @@ export function emailChannel(env: EmailEnv, mailer: Mailer, post: Post = (u, i) 
       if (!EMAIL.test(to.address)) throw new Error("bad email address");
       const name = (env.EMAIL_FROM_NAME || "Tabby").replace(/["<>\r\n]/g, "");
       const subject = n.title.replace(/[\r\n]/g, " ").slice(0, 150);
-      const text = `${n.body}${n.group ? `\n\n${n.group}` : ""}\n\nSent by Tabby.`;
+      const text = `${n.body}${n.group ? `\n\n${n.group}` : ""}\n\nSent by Tabby. Get the latest version: ${DOWNLOAD}`;
       const body = html(n, env.LOGO_URL || "https://tabby.ruvizo.com/icon-192.png");
       if (useResend(env)) {
         const res = await post("https://api.resend.com/emails", {

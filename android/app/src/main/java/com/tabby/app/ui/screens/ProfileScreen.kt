@@ -133,6 +133,13 @@ fun ProfileScreen(vm: AppViewModel, nav: NavController) {
                 if (rows.isEmpty()) ctx.toast("Nothing to export yet")
                 else ctx.shareText((listOf("Group,Date,What,Amount (${p.currency}),Paid by,My share") + rows).joinToString("\n"), "Export Tabby")
             }
+            Item("Check for updates", BuildConfig.VERSION_NAME) {
+                scope.launch {
+                    runCatching { com.tabby.app.data.Updater.check(ctx.applicationContext, force = true) }
+                        .onSuccess { r -> if (r == null) ctx.toast("You're on the latest Tabby") else nav.navigate(Routes.HOME) { popUpTo(Routes.HOME) { inclusive = true } } }
+                        .onFailure { ctx.toast("Couldn't check. Try again when you're online.") }
+                }
+            }
             Item("About Tabby", "Free, no ads", last = true) { ctx.toast("Tabby ${BuildConfig.VERSION_NAME}. Your data lives on your phone. Sync is end-to-end encrypted.") }
         }
         Text("Delete all data on this phone", Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).pressable { wiping = true }.padding(vertical = 14.dp),

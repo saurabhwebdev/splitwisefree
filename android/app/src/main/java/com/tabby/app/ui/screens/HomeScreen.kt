@@ -47,6 +47,7 @@ import com.tabby.app.ui.Routes
 import com.tabby.app.ui.initials
 import com.tabby.app.ui.pressable
 import com.tabby.app.ui.theme.Tabby
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -79,6 +80,7 @@ fun HomeScreen(vm: AppViewModel, nav: NavController) {
                 }
                 Spacer(Modifier.height(20.dp))
             }
+            item { UpdateBanner() }
             item { BalanceCard(owed - owe, owed, owe); Spacer(Modifier.height(20.dp)) }
             gs.firstNotNullOfOrNull { g -> g.state.payments.firstOrNull { !it.confirmed && it.to == profile.id }?.let { g to it } }?.let { (g, p) ->
                 item {
@@ -121,6 +123,33 @@ fun HomeScreen(vm: AppViewModel, nav: NavController) {
                     items(friends, key = { it.id }) { f -> FriendRow(f) { openFriend(nav, gs, profile.id, f) } }
                 }
             }
+        }
+    }
+}
+
+/** A newer Tabby is ready. Most phones update on their own; this is for the ones that want a tap. */
+@Composable
+private fun UpdateBanner() {
+    val c = Tabby.c
+    val ctx = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val st = com.tabby.app.data.Updater.state.collectAsStateWithLifecycle().value ?: return
+    val scope = (ctx as com.tabby.app.TabbyApp).scope
+    Row(Modifier.padding(bottom = 20.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.brandSoft).padding(start = 16.dp, end = 10.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Tabby ${st.release.version} is ready", style = MaterialTheme.typography.titleSmall, color = c.ink)
+            Text(when (st.step) {
+                com.tabby.app.data.Updater.Step.Ready -> st.release.notes.joinToString(" · ").ifBlank { "Your groups stay as they are." }
+                com.tabby.app.data.Updater.Step.Downloading -> "Downloading, ${st.percent}%"
+                com.tabby.app.data.Updater.Step.Installing -> "Installing. Tabby closes for a moment, then open it again."
+                com.tabby.app.data.Updater.Step.Failed -> "That didn't work. Check your connection and try again."
+            }, style = MaterialTheme.typography.bodySmall, color = c.ink2)
+        }
+        if (st.step == com.tabby.app.data.Updater.Step.Ready || st.step == com.tabby.app.data.Updater.Step.Failed) {
+            Spacer(Modifier.width(8.dp))
+            Text(if (st.step == com.tabby.app.data.Updater.Step.Ready) "Update" else "Try again", Modifier.clip(CircleShape).background(c.ink)
+                .pressable { scope.launch { com.tabby.app.data.Updater.install(ctx, st.release) } }.padding(horizontal = 14.dp, vertical = 8.dp),
+                color = c.bg, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFamily = MaterialTheme.typography.labelLarge.fontFamily)
         }
     }
 }

@@ -68,6 +68,7 @@ fun Field(
     value: String, onChange: (String) -> Unit, label: String? = null, placeholder: String = "",
     modifier: Modifier = Modifier, keyboard: KeyboardType = KeyboardType.Text, error: String? = null, singleLine: Boolean = true,
     filled: Boolean = false, big: Boolean = false, autoFocus: Boolean = false,
+    onNext: (() -> Unit)? = null, onFocus: (Boolean) -> Unit = {},
 ) {
     val c = Tabby.c
     var focused by remember { mutableStateOf(false) }
@@ -81,9 +82,10 @@ fun Field(
             .border(if (focused || error != null) 1.5.dp else 1.dp, ring, RoundedCornerShape(16.dp))
             .padding(horizontal = if (big) 18.dp else 16.dp, vertical = 13.dp), contentAlignment = Alignment.CenterStart) {
             if (value.isEmpty()) Text(placeholder, style = style, color = c.ink2.copy(alpha = 0.7f))
-            BasicTextField(value, onChange, Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { focused = it.isFocused },
+            BasicTextField(value, onChange, Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { focused = it.isFocused; onFocus(it.isFocused) },
                 textStyle = style.copy(color = c.ink), singleLine = singleLine,
-                cursorBrush = SolidColor(c.brand), keyboardOptions = KeyboardOptions(keyboardType = keyboard))
+                cursorBrush = SolidColor(c.brand), keyboardOptions = KeyboardOptions(keyboardType = keyboard, imeAction = if (onNext != null) androidx.compose.ui.text.input.ImeAction.Next else androidx.compose.ui.text.input.ImeAction.Unspecified),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onNext = onNext?.let { f -> { f() } }))
         }
         if (error != null) { Spacer(Modifier.height(4.dp)); Text(error, style = MaterialTheme.typography.bodySmall, color = c.owe) }
     }

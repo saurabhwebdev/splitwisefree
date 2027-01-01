@@ -16,6 +16,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -119,9 +120,9 @@ fun AddExpenseScreen(vm: AppViewModel, nav: NavController, group: String, expens
     val members = g.state.members
     val editing = g.state.expenses.firstOrNull { it.id == expense }
 
-    var amount by rememberSaveable(gid) { mutableStateOf("") }
-    var title by rememberSaveable(gid) { mutableStateOf("") }
-    var category by rememberSaveable(gid) { mutableStateOf("food") }
+    var amount by rememberSaveable { mutableStateOf("") }
+    var title by rememberSaveable { mutableStateOf("") }
+    var category by rememberSaveable { mutableStateOf("food") }
     var paidBy by rememberSaveable(gid) { mutableStateOf(me) }
     var mode by rememberSaveable(gid) { mutableStateOf(Mode.Equal) }
     var splitOpen by rememberSaveable { mutableStateOf(false) }
@@ -129,10 +130,12 @@ fun AddExpenseScreen(vm: AppViewModel, nav: NavController, group: String, expens
     val inputs = remember(gid) { mutableStateMapOf<String, String>() }
     var error by remember { mutableStateOf<String?>(null) }
     val shake = remember { Animatable(0f) }
-    var loaded by rememberSaveable(gid) { mutableStateOf(false) }
-    var date by rememberSaveable(gid) { mutableStateOf<Long?>(null) }
-    var monthly by rememberSaveable(gid) { mutableStateOf(false) }
+    var loaded by rememberSaveable { mutableStateOf(false) }
+    var date by rememberSaveable { mutableStateOf<Long?>(null) }
+    var monthly by rememberSaveable { mutableStateOf(false) }
     GroupCurrency(g.state.currency)
+    var typingName by remember { mutableStateOf(false) }
+    var pickGroup by remember { mutableStateOf(false) }
     var pickDate by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     LaunchedEffect(editing?.id) {
@@ -175,6 +178,8 @@ fun AddExpenseScreen(vm: AppViewModel, nav: NavController, group: String, expens
             onBack = { splitOpen = false }, onDone = { if (out is ExpenseForm.Out.Ok || amount.isBlank()) { splitOpen = false; error = null } else h.reject() },
         ) else Column(Modifier.fillMaxSize().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            // Everything above the pad scrolls, so nothing is cut off on a small phone.
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             // Close · title · group chip
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -182,10 +187,10 @@ fun AddExpenseScreen(vm: AppViewModel, nav: NavController, group: String, expens
                     Spacer(Modifier.weight(1f))
                     if (editing != null) IconTile(Ico.Trash, "Delete expense", { confirmDelete = true }) else {
                     val canSwitch = group.isBlank() && editing == null && gs.size > 1
-                    Box(Modifier.widthIn(max = 120.dp).height(34.dp).clip(CircleShape).background(c.brandSoft)
-                        .pressable(enabled = canSwitch) { val i = gs.indexOfFirst { it.id == gid }; gid = gs[(i + 1) % gs.size].id; h.tick() }
+                    Box(Modifier.widthIn(max = 124.dp).height(34.dp).clip(CircleShape).background(c.brandSoft)
+                        .pressable(enabled = canSwitch) { focus.clearFocus(); pickGroup = true; h.tick() }
                         .padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-                        Text(g.name, color = c.brandText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                        Text(if (canSwitch) "▾ ${g.name}" else g.name, color = c.brandText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontFamily = MaterialTheme.typography.labelLarge.fontFamily)
                     }
                     }
@@ -202,17 +207,19 @@ fun AddExpenseScreen(vm: AppViewModel, nav: NavController, group: String, expens
                         Text("Scan a bill", color = c.brandText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFamily = MaterialTheme.typography.labelLarge.fontFamily)
                     }
                 }
-                Field(title, { title = it.take(60) }, placeholder = "Dinner, cab, groceries…")
+                Field(title, { title = it.take(60) }, placeholder = "Dinner, cab, groceries…", onNext = { focus.clearFocus() }, onFocus = { typingName = it })
             }
             // The amount, big and centred, typed on the pad below.
             Column(Modifier.fillMaxWidth().offset { IntOffset(shake.value.roundToInt(), 0) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                // Typing the name covers the pad with the phone's keyboard; tapping the amount brings the pad back.
+                Row(Modifier.fillMaxWidth().clickable(interactionSource = null, indication = null, onClickLabel = "Enter the amount") { focus.clearFocus(); h.tick() }
+                    .padding(vertical = 6.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                     Text(Money.currency.symbol.trim(), fontSize = 28.sp, fontWeight = FontWeight.SemiBold, color = c.ink2, fontFamily = MaterialTheme.typography.labelLarge.fontFamily)
                     Spacer(Modifier.width(6.dp))
                     Text(Keypad.show(amount), style = MaterialTheme.typography.displayLarge, fontSize = if (amount.length > 6) 48.sp else 60.sp,
                         color = if (amount.isEmpty()) c.mute else c.ink, maxLines = 1)
                     val blink by rememberInfiniteTransition(label = "caret").animateFloat(1f, 0f, infiniteRepeatable(tween(530), RepeatMode.Reverse), label = "b")
-                    Box(Modifier.padding(start = 4.dp).width(3.dp).height(50.dp).alpha(if (blink > 0.5f) 1f else 0f).clip(RoundedCornerShape(2.dp)).background(c.brand))
+                    if (!typingName) Box(Modifier.padding(start = 4.dp).width(3.dp).height(50.dp).alpha(if (blink > 0.5f) 1f else 0f).clip(RoundedCornerShape(2.dp)).background(c.brand))
                 }
                 AnimatedVisibility(error != null) { Text(error.orEmpty(), color = c.owe, style = MaterialTheme.typography.bodyMedium) }
             }
@@ -234,11 +241,25 @@ fun AddExpenseScreen(vm: AppViewModel, nav: NavController, group: String, expens
                 if (editing == null) SmallChip(if (monthly) "Repeats monthly ✓" else "Repeat monthly", monthly) { monthly = !monthly; h.tick() }
                 categories.forEach { (k, label) -> SmallChip(label, category == k) { category = k; h.tick() } }
             }
-            Spacer(Modifier.weight(1f))
+            }
             Pad { k -> focus.clearFocus(); val n = Keypad.press(amount, k); if (n == amount) h.reject() else h.tick(); amount = n; error = null }
             BigButton(if (out is ExpenseForm.Out.Ok) ExpenseForm.saveLabel(me, paidBy, out.amount, out.shares) else "Save") { save() }
         }
     }
+    if (pickGroup) androidx.compose.material3.AlertDialog({ pickGroup = false }, containerColor = c.bg, shape = RoundedCornerShape(28.dp),
+        title = { Text("Which group?", color = c.ink) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                gs.forEach { o ->
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (o.id == gid) c.card else c.bg)
+                        .pressable { gid = o.id; pickGroup = false; h.tick() }.padding(horizontal = 12.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(o.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = c.ink, maxLines = 1)
+                        if (o.id == gid) Icon(Ico.Check, "Selected", tint = c.ink, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton({ pickGroup = false }) { Text("Close", color = c.ink2) } })
     if (pickDate) {
         val state = androidx.compose.material3.rememberDatePickerState(
             initialSelectedDateMillis = (date ?: System.currentTimeMillis()).let { it + java.util.TimeZone.getDefault().getOffset(it) },

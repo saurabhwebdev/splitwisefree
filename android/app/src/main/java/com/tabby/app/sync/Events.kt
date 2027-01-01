@@ -15,7 +15,9 @@ sealed interface EventBody {
         } ?: ExpenseAdded(id, e.title, e.amount, e.paidBy, e.shares, e.category, e.at)
     }
     @Serializable @SerialName("group") data class GroupCreated(val name: String, val currency: String? = null) : EventBody
-    @Serializable @SerialName("member") data class MemberJoined(val memberId: String, val name: String, val upi: String? = null, val email: String? = null, val notify: List<String>? = null, val push: String? = null) : EventBody
+    @Serializable @SerialName("member") data class MemberJoined(val memberId: String, val name: String, val upi: String? = null, val email: String? = null, val notify: List<String>? = null, val push: String? = null,
+        /** The app version this person runs, from 0.1.12 on. */
+        val app: Int? = null) : EventBody
     @Serializable @SerialName("expense") data class ExpenseAdded(
         val expenseId: String, val title: String, val amount: Long, val paidBy: String,
         val shares: Map<String, Long>, val category: String = "other",
@@ -64,7 +66,7 @@ data class Bill(val items: List<BillItem>, val total: Long, val claims: List<Set
         com.tabby.app.core.BillSplit.shares(items.map { it.amount }, claims.map { it.ifEmpty { setOf(paidBy) } }, total) ?: mapOf(paidBy to total)
 }
 
-data class Member(val id: String, val name: String, val upi: String?, val email: String?, val notify: List<String>? = null, val guest: Boolean = false, val push: String? = null)
+data class Member(val id: String, val name: String, val upi: String?, val email: String?, val notify: List<String>? = null, val guest: Boolean = false, val push: String? = null, val app: Int? = null)
 data class Expense(val id: String, val title: String, val amount: Long, val paidBy: String, val shares: Map<String, Long>, val category: String, val at: Long, val author: String, val bill: Bill? = null)
 data class Payment(val id: String, val from: String, val to: String, val amount: Long, val confirmed: Boolean, val at: Long, val utr: String? = null)
 
@@ -87,6 +89,9 @@ data class GroupState(
 
     fun memberName(id: String) = members.firstOrNull { it.id == id }?.name ?: "Someone"
 
+    /** Friends whose Tabby is older than [version]. Apps before 0.1.12 never say, and can't update themselves. */
+    fun behind(me: String, version: Int) = members.filter { it.id != me && !it.guest && (it.app ?: 0) < version }
+
     companion object {
         /** Deterministic fold: duplicates dropped, ordered by time then id, so every phone agrees. */
         fun from(events: List<Event>): GroupState {
@@ -105,7 +110,7 @@ data class GroupState(
             for (e in events.distinctBy { it.id }.sortedWith(compareBy({ it.at }, { it.id }))) {
                 when (val b = e.body) {
                     is EventBody.GroupCreated -> { name = b.name; if (b.currency != null) currency = b.currency }
-                    is EventBody.MemberJoined -> members[b.memberId] = Member(b.memberId, b.name, b.upi, b.email, b.notify, guest = e.author != b.memberId, push = b.push)
+                    is EventBody.MemberJoined -> members[b.memberId] = Member(b.memberId, b.name, b.upi, b.email, b.notify, guest = e.author != b.memberId, push = b.push, app = b.app)
                     is EventBody.ExpenseAdded -> if (b.expenseId !in deleted) bills.remove(b.expenseId).let {
                         expenses[b.expenseId] = Expense(b.expenseId, b.title, b.amount, b.paidBy, b.shares, b.category, b.date ?: e.at, e.author)
                     }

@@ -59,6 +59,16 @@ class Prefs(ctx: Context) {
         get() = sp.getString("pushToken", "")!!
         set(v) { sp.edit().putString("pushToken", v).apply() }
 
+    /** The app version this phone last told its groups about. */
+    var announced: Int
+        get() = sp.getInt("announced", 0)
+        set(v) { sp.edit().putInt("announced", v).apply() }
+
+    /** Whether this phone has been asked to allow notifications. */
+    var askedNotify: Boolean
+        get() = sp.getBoolean("askedNotify", false)
+        set(v) { sp.edit().putBoolean("askedNotify", v).apply() }
+
     /** When this phone last reminded someone in a group, so reminders stay rare (and the free relay stays free). */
     fun remindedAt(key: String): Long = sp.getLong("remind.$key", 0L)
     fun markReminded(key: String, at: Long) { sp.edit().putLong("remind.$key", at).apply() }
