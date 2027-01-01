@@ -179,7 +179,7 @@ fun AddExpenseScreen(vm: AppViewModel, nav: NavController, group: String, expens
         ) else Column(Modifier.fillMaxSize().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             // Everything above the pad scrolls, so nothing is cut off on a small phone.
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(if (short()) 8.dp else 14.dp)) {
             // Close · title · group chip
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -216,7 +216,7 @@ fun AddExpenseScreen(vm: AppViewModel, nav: NavController, group: String, expens
                     .padding(vertical = 6.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                     Text(Money.currency.symbol.trim(), fontSize = 28.sp, fontWeight = FontWeight.SemiBold, color = c.ink2, fontFamily = MaterialTheme.typography.labelLarge.fontFamily)
                     Spacer(Modifier.width(6.dp))
-                    Text(Keypad.show(amount), style = MaterialTheme.typography.displayLarge, fontSize = if (amount.length > 6) 48.sp else 60.sp,
+                    Text(Keypad.show(amount), style = MaterialTheme.typography.displayLarge, fontSize = if (short()) 42.sp else if (amount.length > 6) 48.sp else 60.sp, lineHeight = if (short()) 46.sp else androidx.compose.ui.unit.TextUnit.Unspecified,
                         color = if (amount.isEmpty()) c.mute else c.ink, maxLines = 1)
                     val blink by rememberInfiniteTransition(label = "caret").animateFloat(1f, 0f, infiniteRepeatable(tween(530), RepeatMode.Reverse), label = "b")
                     if (!typingName) Box(Modifier.padding(start = 4.dp).width(3.dp).height(50.dp).alpha(if (blink > 0.5f) 1f else 0f).clip(RoundedCornerShape(2.dp)).background(c.brand))
@@ -299,6 +299,10 @@ private fun SmallChip(text: String, selected: Boolean, onClick: () -> Unit) {
         fontFamily = MaterialTheme.typography.labelLarge.fontFamily)
 }
 
+/** Small phones: a tighter screen, so "Paid by" and "Split" stay in view above the number pad. */
+@Composable
+private fun short() = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 700
+
 @Composable
 private fun Pad(onKey: (String) -> Unit) {
     val c = Tabby.c
@@ -307,7 +311,7 @@ private fun Pad(onKey: (String) -> Unit) {
         keys.chunked(3).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { k ->
-                    Box(Modifier.weight(1f).height(50.dp).clip(RoundedCornerShape(16.dp)).background(c.card).pressable { onKey(k) }, contentAlignment = Alignment.Center) {
+                    Box(Modifier.weight(1f).height(if (short()) 44.dp else 50.dp).clip(RoundedCornerShape(16.dp)).background(c.card).pressable { onKey(k) }, contentAlignment = Alignment.Center) {
                         if (k == Keypad.DEL) Icon(Ico.Backspace, "Delete", tint = c.ink, modifier = Modifier.size(22.dp))
                         else Text(k, fontSize = 22.sp, fontWeight = FontWeight.Medium, color = c.ink, fontFamily = MaterialTheme.typography.labelLarge.fontFamily)
                     }
