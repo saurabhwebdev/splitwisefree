@@ -39,8 +39,12 @@ android {
         applicationId = "com.tabby.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 12
-        versionName = "0.1.11"
+        // -Ptabby.testCode / -Ptabby.updateUrl exist only to rehearse an update against a local server.
+        versionCode = (findProperty("tabby.testCode") as String?)?.toInt() ?: 13
+        versionName = "0.1.12"
+        val updateUrl = findProperty("tabby.updateUrl") as String? ?: "https://tabby.ruvizo.com/version.json"
+        buildConfigField("String", "UPDATE_URL", "\"$updateUrl\"")
+        manifestPlaceholders["cleartext"] = updateUrl.startsWith("http://").toString()
         // The relay is public by design: it only ever sees encrypted data.
         buildConfigField("String", "RELAY_URL", "\"${local.getProperty("tabby.relayUrl", "https://tabby-sync.saurabhgmatprep.workers.dev")}\"")
         // Optional Google sign-in: set tabby.googleWebClientId in local.properties (see docs/GOOGLE_SIGN_IN.md).

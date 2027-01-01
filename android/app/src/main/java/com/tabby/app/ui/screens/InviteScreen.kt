@@ -47,6 +47,7 @@ fun InviteScreen(vm: AppViewModel, nav: NavController, id: String) {
     var link by remember { mutableStateOf<String?>(null) }
     var mail by remember { mutableStateOf("") }
     LaunchedEffect(id) { link = vm.repo.inviteLink(id) }
+    var adding by remember { mutableStateOf(false) }
     val message = "Join \"$name\" on Tabby to split expenses: $link"
 
     Column(Modifier.fillMaxSize().imePadding().navigationBarsPadding()) {
@@ -73,6 +74,15 @@ fun InviteScreen(vm: AppViewModel, nav: NavController, id: String) {
                     Text("Copy", style = MaterialTheme.typography.labelLarge, color = c.ink)
                 }
             }
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.card).pressable { adding = true }.padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Icon(com.tabby.app.ui.Ico.PersonAdd, null, tint = c.ink, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Add someone by name", style = MaterialTheme.typography.titleSmall, color = c.ink)
+                    Text("For people who won't use Tabby", style = MaterialTheme.typography.bodySmall, color = c.ink2)
+                }
+            }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Or send the invite by email", style = MaterialTheme.typography.labelMedium, color = c.ink2)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -95,5 +105,8 @@ fun InviteScreen(vm: AppViewModel, nav: NavController, id: String) {
             Text("This link holds the group's private key. Anyone who has it can join, so share it only with the group.",
                 fontSize = 13.sp, lineHeight = 19.sp, color = c.ink2, fontFamily = MaterialTheme.typography.bodySmall.fontFamily)
         }
+    }
+    if (adding) EditDialog("Add someone", "", "Their name", { it.isNotBlank() }, null, { adding = false }) { v ->
+        h.confirm(); vm.launch { vm.repo.addPerson(id, v) }; ctx.toast("$v is in $name")
     }
 }

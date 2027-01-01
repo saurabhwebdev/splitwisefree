@@ -92,21 +92,12 @@ fun LockSuggestion(vm: AppViewModel, p: com.tabby.app.data.Profile) {
 /** Remembers for this run of the app that the suggestion was already shown. */
 private object SuggestionSeen { var done = false }
 
-/** Asks for the camera (for scanning invites) each time the app opens, until it is allowed. */
+/** Asks once to allow notifications. The camera is asked for only when scanning. */
 @Composable
-fun AskCamera() {
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    // With push on, ask for notifications right after the camera (Android shows one prompt at a time).
-    val notify = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {}
-    fun askNotify() {
-        if (com.tabby.app.data.Push.enabled && android.os.Build.VERSION.SDK_INT >= 33 && !CameraAsked.notify &&
-            androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) { CameraAsked.notify = true; notify.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
-    }
-    val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { askNotify() }
+fun AskNotifications(vm: AppViewModel) {
+    val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {}
     androidx.compose.runtime.LaunchedEffect(Unit) {
-        if (!CameraAsked.done && !com.tabby.app.ui.screens.cameraAllowed(ctx)) { CameraAsked.done = true; ask.launch(android.Manifest.permission.CAMERA) } else askNotify()
+        vm.repo.prefs.askedNotify = true
+        ask.launch(android.Manifest.permission.POST_NOTIFICATIONS)
     }
 }
-
-private object CameraAsked { var done = false; var notify = false }

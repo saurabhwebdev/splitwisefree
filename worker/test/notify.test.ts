@@ -110,6 +110,14 @@ describe("email channel via Resend", () => {
     expect(body.html).toContain("Tabby");
   });
 
+  it("links to the latest Tabby in every email, since older apps can't hear about it any other way", async () => {
+    let body: { html: string; text: string } | undefined;
+    const ch = emailChannel(env, async () => {}, async (_u, i) => { body = JSON.parse(i.body as string); return new Response("{}", { status: 200 }); });
+    await ch.send({ channel: "email", address: "friend@x.test" }, { title: "Hi", body: "x" });
+    expect(body!.html).toContain('href="https://tabby.ruvizo.com/download"');
+    expect(body!.text).toContain("https://tabby.ruvizo.com/download");
+  });
+
   it("fails loudly when Resend refuses, so dispatch counts it as failed", async () => {
     const ch = emailChannel(env, async () => {}, async () => new Response("no", { status: 422 }));
     await expect(ch.send({ channel: "email", address: "f@x.test" }, { title: "Hi", body: "x" })).rejects.toThrow("resend 422");

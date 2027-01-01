@@ -135,7 +135,14 @@ fun TabbyRoot(pendingLink: String?, consumedLink: () -> Unit, locked: Boolean = 
                     BottomBar(nav, route)
                 }
                 if (locked) LockScreen(onUnlock)
-                else { AskCamera(); LockSuggestion(vm, profile) }
+                else {
+                    // One question per visit: notifications once there's a group to hear about, the app lock another time.
+                    val groups by vm.groups.collectAsStateWithLifecycle()
+                    groups?.let { gs ->
+                        val ask = remember(gs.isEmpty()) { gs.isNotEmpty() && android.os.Build.VERSION.SDK_INT >= 33 && !vm.repo.prefs.askedNotify }
+                        if (ask) AskNotifications(vm) else LockSuggestion(vm, profile)
+                    }
+                }
             }
         }
     }

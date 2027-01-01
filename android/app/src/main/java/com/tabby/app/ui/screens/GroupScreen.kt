@@ -89,7 +89,9 @@ fun GroupScreen(vm: AppViewModel, nav: NavController, id: String) {
     var balances by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf(false) }
-    var adding by remember { mutableStateOf(false) }
+    var totals by remember { mutableStateOf(false) }
+    var details by remember { mutableStateOf<String?>(null) }
+    var person by remember { mutableStateOf<String?>(null) }
     var removing by remember { mutableStateOf<com.tabby.app.sync.Member?>(null) }
     var payToDelete by remember { mutableStateOf<Payment?>(null) }
 
@@ -101,6 +103,16 @@ fun GroupScreen(vm: AppViewModel, nav: NavController, id: String) {
     val waiting = s.payments.filter { !it.confirmed && it.to == me }
     val feed: List<Any> = (s.expenses + s.payments).sortedByDescending { if (it is Expense) it.at else (it as Payment).at }
     val byDay = feed.groupBy { dayLabel(if (it is Expense) it.at else (it as Payment).at) }
+
+    val spent = com.tabby.app.core.Totals.of(s, me)
+    val behind = s.behind(me, com.tabby.app.BuildConfig.VERSION_CODE)
+    fun remove(e: Expense) {
+        vm.launch { vm.repo.deleteExpense(id, e.id) }
+        scope.launch {
+            val r = snack.showSnackbar("Deleted ${e.title}", "Undo", duration = SnackbarDuration.Short)
+            if (r == SnackbarResult.ActionPerformed) vm.launch { vm.repo.restoreExpense(id, e) }
+        }
+    }
 
     fun settle() {
         val only = mine.singleOrNull()
@@ -133,9 +145,21 @@ fun GroupScreen(vm: AppViewModel, nav: NavController, id: String) {
                             }
                         }, style = MaterialTheme.typography.bodyLarge, color = c.ink2)
                     }
+                    if (spent.total > 0) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.bg).pressable { totals = true }
+                        .padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(totalLabel(g.name), style = MaterialTheme.typography.bodySmall, color = c.ink2)
+                            Text(Money.format(spent.total, true), style = MaterialTheme.typography.titleLarge, color = c.ink)
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("Your share", style = MaterialTheme.typography.bodySmall, color = c.ink2)
+                            Text(Money.format(spent.mine, true), style = MaterialTheme.typography.titleMedium, color = c.ink)
+                        }
+                        Icon(Ico.Chevron, null, tint = c.ink2, modifier = Modifier.padding(start = 8.dp).size(18.dp))
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         HeaderButton("Settle up", c.ink, c.bg, Modifier.weight(1f)) { settle() }
-                        HeaderButton("Balances", c.bg, c.ink, Modifier.weight(1f)) { balances = true }
+                        HeaderButton("Who pays whom", c.bg, c.ink, Modifier.weight(1f)) { balances = true }
                     }
                 }
             }
@@ -151,6 +175,20 @@ fun GroupScreen(vm: AppViewModel, nav: NavController, id: String) {
                         .padding(horizontal = 14.dp, vertical = 9.dp)) { Text("Got it", color = c.bg, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold) }
                 }
             }
+            if (behind.isNotEmpty()) item {
+                Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.card).padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(if (behind.size == 1) "${behind[0].name.substringBefore(' ')} is on an older Tabby" else "${behind.size} friends are on an older Tabby",
+                            style = MaterialTheme.typography.titleSmall, color = c.ink)
+                        Text("Send the link once. Later updates come from inside Tabby.", style = MaterialTheme.typography.bodySmall, color = c.ink2)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Box(Modifier.clip(CircleShape).background(c.ink).pressable {
+                        ctx.shareText("There's a new Tabby. Install it over the old one and your groups stay as they are: https://tabby.ruvizo.com/download", "Send the update")
+                    }.padding(horizontal = 14.dp, vertical = 9.dp)) { Text("Send link", color = c.bg, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold) }
+                }
+            }
             if (feed.isEmpty()) item { EmptyState("Nothing here yet", "Add the first expense. Swipe one left later to delete it.", Modifier.padding(top = 24.dp)) }
             byDay.forEach { (day, list) ->
                 item(key = "d$day") {
@@ -160,15 +198,7 @@ fun GroupScreen(vm: AppViewModel, nav: NavController, id: String) {
                 items(list, key = { if (it is Expense) it.id else (it as Payment).id }) { item ->
                     Box(Modifier.padding(horizontal = 20.dp)) {
                         when (item) {
-                            is Expense -> SwipeExpense(item, s, me, onOpen = { nav.navigate(if (item.bill != null) Routes.bill(id, item.id) else Routes.add(id, item.id)) }) {
-                                vm.launch { vm.repo.deleteExpense(id, item.id) }
-                                scope.launch {
-                                    val r = snack.showSnackbar("Deleted ${item.title}", "Undo", duration = SnackbarDuration.Short)
-                                    if (r == SnackbarResult.ActionPerformed) vm.launch {
-                                        vm.repo.restoreExpense(id, item)
-                                    }
-                                }
-                            }
+                            is Expense -> SwipeExpense(item, s, me, onOpen = { if (item.bill != null) nav.navigate(Routes.bill(id, item.id)) else details = item.id }) { remove(item) }
                             is Payment -> PaymentBanner(item, s, me) { if (me == item.from || me == item.to) payToDelete = item }
                         }
                     }
@@ -190,49 +220,46 @@ fun GroupScreen(vm: AppViewModel, nav: NavController, id: String) {
 
     if (balances) ModalBottomSheet({ balances = false }, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.bg) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 48.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Balances", style = MaterialTheme.typography.headlineSmall, color = c.ink)
+            val plan = com.tabby.app.core.Ledger.simplify(s.outstanding()).sortedBy { it.from != me && it.to != me }
+            val direct = com.tabby.app.core.Totals.directPayments(s)
+            Text("Who pays whom", style = MaterialTheme.typography.headlineSmall, color = c.ink)
+            Text(when {
+                plan.isEmpty() -> "Everyone is square. Nothing to pay."
+                direct > plan.size -> "Simplified: ${plan.size} ${if (plan.size == 1) "payment" else "payments"} instead of $direct settles the whole group."
+                plan.size == 1 -> "One payment settles the whole group."
+                else -> "${plan.size} payments settle the whole group."
+            }, style = MaterialTheme.typography.bodyMedium, color = c.ink2)
+            plan.forEach { p ->
+                val iPay = p.from == me; val iGet = p.to == me
+                val other = if (iPay) p.to else p.from
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(if (iPay) c.oweSoft else if (iGet) c.owedSoft else c.card)
+                    .pressable(enabled = iPay || iGet) { balances = false; nav.navigate(Routes.settle(id, other)) }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    fun n(x: String) = s.memberName(x).substringBefore(' ')
+                    Text(if (iPay) "You pay ${n(p.to)}" else if (iGet) "${n(p.from)} pays you" else "${n(p.from)} pays ${n(p.to)}", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = c.ink)
+                    Text(Money.format(p.amount, true), style = MaterialTheme.typography.titleMedium, color = if (iPay) c.owe else if (iGet) c.owed else c.ink)
+                    if (iGet) Text("Remind", Modifier.padding(start = 8.dp).clip(CircleShape).background(c.bg).pressable {
+                        remindFriend(vm, ctx, id, other, n(other), p.amount)
+                    }.padding(horizontal = 10.dp, vertical = 6.dp), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.ink,
+                        fontFamily = MaterialTheme.typography.labelLarge.fontFamily)
+                    if (iPay || iGet) Icon(Ico.Chevron, null, tint = c.ink2, modifier = Modifier.padding(start = 6.dp).size(18.dp))
+                }
+            }
+            Text("Balances", Modifier.padding(top = 10.dp), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = c.ink2)
             val net = s.outstanding()
             s.members.forEach { m ->
                 val v = net[m.id] ?: 0L
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                    .pressable(enabled = m.id != me) { removing = m }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).pressable { balances = false; person = m.id }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Avatar(m.name, m.id, size = 40.dp, radius = 14.dp)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(if (m.id == me) "You" else m.name, style = MaterialTheme.typography.titleSmall, color = c.ink)
                         if (m.guest) Text("Not on Tabby", style = MaterialTheme.typography.bodySmall, color = c.ink2)
                     }
-                    Text(when { v > 0 -> "gets back ${Money.format(v, true)}"; v < 0 -> "owes ${Money.format(-v, true)}"; else -> "all square" },
+                    Text(standing(v, m.id == me),
                         style = MaterialTheme.typography.titleSmall, color = when { v > 0 -> c.owed; v < 0 -> c.owe; else -> c.ink2 })
+                    Icon(Ico.Chevron, null, tint = c.ink2, modifier = Modifier.padding(start = 6.dp).size(18.dp))
                 }
             }
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).pressable { adding = true }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(c.card), contentAlignment = Alignment.Center) {
-                    Icon(Ico.Plus, null, tint = c.ink, modifier = Modifier.size(20.dp))
-                }
-                Spacer(Modifier.width(12.dp))
-                Column {
-                    Text("Add someone by name", style = MaterialTheme.typography.titleSmall, color = c.ink)
-                    Text("For people who aren't on Tabby yet", style = MaterialTheme.typography.bodySmall, color = c.ink2)
-                }
-            }
-            if (mine.isNotEmpty()) {
-                Text("Settle up", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = c.ink2)
-                mine.forEach { p ->
-                    val iPay = p.from == me
-                    val other = if (iPay) p.to else p.from
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(if (iPay) c.oweSoft else c.owedSoft)
-                        .pressable { balances = false; nav.navigate(Routes.settle(id, other)) }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (iPay) "You pay ${s.memberName(other)}" else "${s.memberName(other)} pays you", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = c.ink)
-                        Text(Money.format(p.amount, true), style = MaterialTheme.typography.titleMedium, color = if (iPay) c.owe else c.owed)
-                        if (!iPay) Text("Remind", Modifier.padding(start = 8.dp).clip(CircleShape).background(c.bg).pressable {
-                            remindFriend(vm, ctx, id, other, s.memberName(other).substringBefore(' '), p.amount)
-                        }.padding(horizontal = 10.dp, vertical = 6.dp), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.ink,
-                            fontFamily = MaterialTheme.typography.labelLarge.fontFamily)
-                        Icon(Ico.Chevron, null, tint = c.ink2, modifier = Modifier.padding(start = 6.dp).size(18.dp))
-                    }
-                }
-            } else Text("Nothing to settle for you here.", style = MaterialTheme.typography.bodyMedium, color = c.ink2)
         }
     }
 
@@ -240,11 +267,15 @@ fun GroupScreen(vm: AppViewModel, nav: NavController, id: String) {
     if (renaming) EditDialog("Group name", g.name, "Group name", { it.isNotBlank() }, null, { renaming = false }) { v ->
         h.confirm(); vm.launch { vm.repo.renameGroup(id, v) }
     }
-    if (adding) EditDialog("Add someone", "", "Their name", { it.isNotBlank() }, null, { adding = false }) { v ->
-        h.confirm(); vm.launch { vm.repo.addPerson(id, v) }
+    if (totals) TotalsSheet(totalLabel(g.name), spent, me) { totals = false }
+    s.expenses.firstOrNull { it.id == details }?.let { e ->
+        ExpenseSheet(e, s, me, onDismiss = { details = null }, onEdit = { details = null; nav.navigate(Routes.add(id, e.id)) }) { details = null; h.heavy(); remove(e) }
+    }
+    s.members.firstOrNull { it.id == person }?.let { m ->
+        PersonSheet(m, s, me, onDismiss = { person = null }, onExpense = { e -> person = null; if (e.bill != null) nav.navigate(Routes.bill(id, e.id)) else details = e.id }) { person = null; removing = m }
     }
     removing?.let { m ->
-        val settled = (s.net()[m.id] ?: 0L) == 0L
+        val settled = (s.net()[m.id] ?: 0L) == 0L && (s.outstanding()[m.id] ?: 0L) == 0L
         AlertDialog({ removing = null }, containerColor = c.bg, shape = RoundedCornerShape(28.dp),
             title = { Text(if (settled) "Remove ${m.name}?" else "${m.name} isn't settled up", color = c.ink) },
             text = { Text(if (settled) "They'll be taken out of ${g.name} on everyone's phone. Past expenses stay." else
