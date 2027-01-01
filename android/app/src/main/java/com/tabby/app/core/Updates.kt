@@ -21,12 +21,15 @@ object Updates {
         }
     }.getOrNull()
 
-    /** [needsTap]: this phone already refused to install this version without asking. */
-    fun plan(installed: Int, r: Release?, metered: Boolean, needsTap: Boolean): Plan = when {
+    /** [needsTap]: this phone already refused to install this version without asking. [allowed]: Android lets Tabby install updates. */
+    fun plan(installed: Int, r: Release?, metered: Boolean, needsTap: Boolean, allowed: Boolean): Plan = when {
         r == null || r.versionCode <= installed -> Plan.None
-        metered || needsTap -> Plan.Tell
+        metered || needsTap || !allowed -> Plan.Tell
         else -> Plan.Install
     }
+
+    /** Whether to offer automatic updates: one switch in Android's settings, which only Android 12 and later honour. */
+    fun offer(sdk: Int, allowed: Boolean, groups: Boolean, turnedDown: Boolean) = sdk >= 31 && !allowed && groups && !turnedDown
 
     /** Installing closes the app, so wait until it has been out of sight for ten minutes. */
     fun idle(visible: Boolean, leftAt: Long, now: Long) = !visible && now - leftAt >= 10 * 60_000L

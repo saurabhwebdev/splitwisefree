@@ -31,16 +31,29 @@ class UpdatesTest {
 
     @Test fun `only a higher version is an update`() {
         val r = Updates.parse(json(14), home)
-        assertEquals(Updates.Plan.None, Updates.plan(14, r, metered = false, needsTap = false))
-        assertEquals(Updates.Plan.None, Updates.plan(15, r, metered = false, needsTap = false))
-        assertEquals(Updates.Plan.None, Updates.plan(13, null, metered = false, needsTap = false))
+        assertEquals(Updates.Plan.None, Updates.plan(14, r, metered = false, needsTap = false, allowed = true))
+        assertEquals(Updates.Plan.None, Updates.plan(15, r, metered = false, needsTap = false, allowed = true))
+        assertEquals(Updates.Plan.None, Updates.plan(13, null, metered = false, needsTap = false, allowed = true))
     }
 
     @Test fun `installs by itself on wifi, and only tells people on mobile data or when this phone wants a tap`() {
         val r = Updates.parse(json(14), home)
-        assertEquals(Updates.Plan.Install, Updates.plan(13, r, metered = false, needsTap = false))
-        assertEquals(Updates.Plan.Tell, Updates.plan(13, r, metered = true, needsTap = false))
-        assertEquals(Updates.Plan.Tell, Updates.plan(13, r, metered = false, needsTap = true))
+        assertEquals(Updates.Plan.Install, Updates.plan(13, r, metered = false, needsTap = false, allowed = true))
+        assertEquals(Updates.Plan.Tell, Updates.plan(13, r, metered = true, needsTap = false, allowed = true))
+        assertEquals(Updates.Plan.Tell, Updates.plan(13, r, metered = false, needsTap = true, allowed = true))
+    }
+
+    @Test fun `without the Install apps switch it only tells people, as Android would ask anyway`() {
+        val r = Updates.parse(json(14), home)
+        assertEquals(Updates.Plan.Tell, Updates.plan(13, r, metered = false, needsTap = false, allowed = false))
+    }
+
+    @Test fun `offers automatic updates once there is a group, until it's on or turned down`() {
+        assertTrue(Updates.offer(sdk = 31, allowed = false, groups = true, turnedDown = false))
+        assertFalse("already on", Updates.offer(sdk = 31, allowed = true, groups = true, turnedDown = false))
+        assertFalse("turned down", Updates.offer(sdk = 31, allowed = false, groups = true, turnedDown = true))
+        assertFalse("nothing in the app yet", Updates.offer(sdk = 31, allowed = false, groups = false, turnedDown = false))
+        assertFalse("Android 11 always asks", Updates.offer(sdk = 30, allowed = false, groups = true, turnedDown = false))
     }
 
     @Test fun `never installs while the app is open or was just left, such as for a UPI payment`() {

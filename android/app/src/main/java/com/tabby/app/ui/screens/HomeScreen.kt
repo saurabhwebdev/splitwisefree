@@ -88,7 +88,7 @@ fun HomeScreen(vm: AppViewModel, nav: NavController) {
                 }
                 Spacer(Modifier.height(20.dp))
             }
-            item { UpdateBanner() }
+            item { UpdateBanner(vm, gs.isNotEmpty()) }
             item { BalanceCard(owed - owe, owed, owe); Spacer(Modifier.height(20.dp)) }
             gs.firstNotNullOfOrNull { g -> g.state.payments.firstOrNull { !it.confirmed && it.to == profile.id }?.let { g to it } }?.let { (g, p) ->
                 item {
@@ -137,10 +137,10 @@ fun HomeScreen(vm: AppViewModel, nav: NavController) {
 
 /** A newer Tabby is ready. Most phones update on their own; this is for the ones that want a tap. */
 @Composable
-private fun UpdateBanner() {
+private fun UpdateBanner(vm: AppViewModel, hasGroups: Boolean) {
     val c = Tabby.c
     val ctx = androidx.compose.ui.platform.LocalContext.current.applicationContext
-    val st = com.tabby.app.data.Updater.state.collectAsStateWithLifecycle().value ?: return
+    val st = com.tabby.app.data.Updater.state.collectAsStateWithLifecycle().value ?: return AutoUpdateOffer(vm, hasGroups)
     val scope = (ctx as com.tabby.app.TabbyApp).scope
     Row(Modifier.padding(bottom = 20.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.brandSoft).padding(start = 16.dp, end = 10.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically) {
@@ -158,6 +158,30 @@ private fun UpdateBanner() {
             Text(if (st.step == com.tabby.app.data.Updater.Step.Ready) "Update" else "Try again", Modifier.clip(CircleShape).background(c.ink)
                 .pressable { scope.launch { com.tabby.app.data.Updater.install(ctx, st.release) } }.padding(horizontal = 14.dp, vertical = 8.dp),
                 color = c.bg, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFamily = MaterialTheme.typography.labelLarge.fontFamily)
+        }
+    }
+}
+
+/** Offers automatic updates until they're on or the person closes this. */
+@Composable
+private fun AutoUpdateOffer(vm: AppViewModel, hasGroups: Boolean) {
+    val c = Tabby.c
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    fun due() = com.tabby.app.core.Updates.offer(android.os.Build.VERSION.SDK_INT, com.tabby.app.data.Updater.automatic(ctx), hasGroups, vm.repo.prefs.autoUpdateOff)
+    var show by remember(hasGroups) { mutableStateOf(due()) }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { show = due() }
+    if (!show) return
+    Row(Modifier.padding(bottom = 20.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.card).padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Let Tabby update itself", style = MaterialTheme.typography.titleSmall, color = c.ink)
+            Text("Turn on one switch, once. New versions then install quietly over Wi-Fi.", style = MaterialTheme.typography.bodySmall, color = c.ink2)
+        }
+        Spacer(Modifier.width(8.dp))
+        Text("Turn on", Modifier.clip(CircleShape).background(c.ink).pressable { com.tabby.app.data.Updater.openSwitch(ctx) }.padding(horizontal = 14.dp, vertical = 8.dp),
+            color = c.bg, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFamily = MaterialTheme.typography.labelLarge.fontFamily)
+        Box(Modifier.size(40.dp).clip(CircleShape).pressable { vm.repo.prefs.autoUpdateOff = true; show = false }, contentAlignment = Alignment.Center) {
+            androidx.compose.material3.Icon(com.tabby.app.ui.Ico.Close, "Not now", tint = c.ink2, modifier = Modifier.size(16.dp))
         }
     }
 }

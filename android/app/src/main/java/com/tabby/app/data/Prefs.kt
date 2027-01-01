@@ -69,6 +69,11 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("askedNotify", false)
         set(v) { sp.edit().putBoolean("askedNotify", v).apply() }
 
+    /** The person closed the offer to turn on automatic updates. It stays under You. */
+    var autoUpdateOff: Boolean
+        get() = sp.getBoolean("autoUpdateOff", false)
+        set(v) { sp.edit().putBoolean("autoUpdateOff", v).apply() }
+
     /** When this phone last reminded someone in a group, so reminders stay rare (and the free relay stays free). */
     fun remindedAt(key: String): Long = sp.getLong("remind.$key", 0L)
     fun markReminded(key: String, at: Long) { sp.edit().putLong("remind.$key", at).apply() }

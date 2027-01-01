@@ -181,7 +181,7 @@ fun GroupScreen(vm: AppViewModel, nav: NavController, id: String) {
                     Column(Modifier.weight(1f)) {
                         Text(if (behind.size == 1) "${behind[0].name.substringBefore(' ')} is on an older Tabby" else "${behind.size} friends are on an older Tabby",
                             style = MaterialTheme.typography.titleSmall, color = c.ink)
-                        Text("Send the link once. After that, Tabby updates itself.", style = MaterialTheme.typography.bodySmall, color = c.ink2)
+                        Text("Send the link once. Later updates come from inside Tabby.", style = MaterialTheme.typography.bodySmall, color = c.ink2)
                     }
                     Spacer(Modifier.width(8.dp))
                     Box(Modifier.clip(CircleShape).background(c.ink).pressable {

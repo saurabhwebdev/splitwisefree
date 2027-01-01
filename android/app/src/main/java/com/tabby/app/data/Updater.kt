@@ -59,6 +59,14 @@ object Updater {
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("updates", Context.MODE_PRIVATE)
 
+    /** Android 12+ installs our updates silently, but only once "Install unknown apps" is on for Tabby. */
+    fun automatic(ctx: Context) = Build.VERSION.SDK_INT >= 31 && ctx.packageManager.canRequestPackageInstalls()
+
+    /** Opens that switch. */
+    fun openSwitch(ctx: Context) {
+        runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, android.net.Uri.parse("package:${ctx.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+
     fun start(ctx: Context) {
         ctx.getSystemService(NotificationManager::class.java)
             .createNotificationChannel(NotificationChannel(CHANNEL, "App updates", NotificationManager.IMPORTANCE_DEFAULT))
@@ -194,7 +202,7 @@ object Updater {
     suspend fun background(ctx: Context) {
         val r = check(ctx, force = true)
         val metered = ctx.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered
-        when (Updates.plan(BuildConfig.VERSION_CODE, r, metered, prefs(ctx).getInt("needsTap", 0) == r?.versionCode)) {
+        when (Updates.plan(BuildConfig.VERSION_CODE, r, metered, prefs(ctx).getInt("needsTap", 0) == r?.versionCode, automatic(ctx))) {
             Updates.Plan.None -> {}
             Updates.Plan.Tell -> if (!visible) tell(ctx, r!!)
             Updates.Plan.Install -> if (isIdle()) install(ctx, r!!, background = true)

@@ -24,7 +24,7 @@ function html(n: Notification, logo: string): string {
 <tr><td style="padding:0 4px 14px;font:700 20px/1 ${F};color:#1C1B1A"><img src="${esc(logo)}" width="28" height="28" alt="Tabby" style="display:inline-block;width:28px;height:28px;border:0;border-radius:8px;vertical-align:middle;margin-right:8px">Tabby</td></tr>
 <tr><td bgcolor="#FFFFFF" style="border-radius:24px;padding:28px;font:400 16px/1.6 ${F};color:#1C1B1A">
 <div style="font:700 22px/1.3 ${F};margin:0 0 8px">${esc(n.title)}</div>${esc(n.body)}${n.group ? `<div style="margin-top:14px;color:#6B6863;font-size:14px">${esc(n.group)}</div>` : ""}</td></tr>
-<tr><td align="center" style="padding:16px;font:400 12px/1.6 ${F};color:#6B6863">Sent by Tabby. Change what you get in the app under You › Notifications.<br><a href="${DOWNLOAD}" style="color:#C94F24">Get the latest Tabby</a>. Install it once and it keeps itself up to date.</td></tr>
+<tr><td align="center" style="padding:16px;font:400 12px/1.6 ${F};color:#6B6863">Sent by Tabby. Change what you get in the app under You › Notifications.<br><a href="${DOWNLOAD}" style="color:#C94F24">Get the latest Tabby</a>. After that, updates come from inside the app.</td></tr>
 </table></td></tr></table></body></html>`;
 }
 

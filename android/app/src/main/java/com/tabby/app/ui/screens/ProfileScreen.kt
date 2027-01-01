@@ -133,6 +133,11 @@ fun ProfileScreen(vm: AppViewModel, nav: NavController) {
                 if (rows.isEmpty()) ctx.toast("Nothing to export yet")
                 else ctx.shareText((listOf("Group,Date,What,Amount (${p.currency}),Paid by,My share") + rows).joinToString("\n"), "Export Tabby")
             }
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                var auto by remember { mutableStateOf(com.tabby.app.data.Updater.automatic(ctx)) }
+                androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { auto = com.tabby.app.data.Updater.automatic(ctx) }
+                Item("Update by itself", if (auto) "On" else "Off") { com.tabby.app.data.Updater.openSwitch(ctx) }
+            }
             Item("Check for updates", BuildConfig.VERSION_NAME) {
                 scope.launch {
                     runCatching { com.tabby.app.data.Updater.check(ctx.applicationContext, force = true) }
