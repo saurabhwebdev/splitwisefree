@@ -255,7 +255,7 @@ fun GroupScreen(vm: AppViewModel, nav: NavController, id: String) {
                         Text(if (m.id == me) "You" else m.name, style = MaterialTheme.typography.titleSmall, color = c.ink)
                         if (m.guest) Text("Not on Tabby", style = MaterialTheme.typography.bodySmall, color = c.ink2)
                     }
-                    Text(when { v > 0 -> "gets back ${Money.format(v, true)}"; v < 0 -> "owes ${Money.format(-v, true)}"; else -> "all square" },
+                    Text(standing(v, m.id == me),
                         style = MaterialTheme.typography.titleSmall, color = when { v > 0 -> c.owed; v < 0 -> c.owe; else -> c.ink2 })
                     Icon(Ico.Chevron, null, tint = c.ink2, modifier = Modifier.padding(start = 6.dp).size(18.dp))
                 }

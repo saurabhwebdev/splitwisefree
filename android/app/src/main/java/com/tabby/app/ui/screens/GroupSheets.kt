@@ -83,6 +83,13 @@ fun TotalsSheet(label: String, t: Totals.Group, me: String, onDismiss: () -> Uni
     }
 }
 
+/** "gets back ₹450" for a friend, "get back ₹450" next to "You". */
+internal fun standing(net: Long, mine: Boolean): String = when {
+    net > 0 -> (if (mine) "get back " else "gets back ") + Money.format(net, true)
+    net < 0 -> (if (mine) "owe " else "owes ") + Money.format(-net, true)
+    else -> "all square"
+}
+
 /** One expense: what it was and who owes what, with Edit and Delete in plain sight. */
 @Composable
 fun ExpenseSheet(e: Expense, s: GroupState, me: String, onDismiss: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) = Sheet(onDismiss) {
@@ -119,7 +126,7 @@ fun PersonSheet(m: Member, s: GroupState, me: String, onDismiss: () -> Unit, onE
         Spacer(Modifier.width(12.dp))
         Column {
             Text(if (m.id == me) "You" else m.name, style = MaterialTheme.typography.headlineSmall, color = c.ink, maxLines = 1)
-            Text(when { net > 0 -> "gets back ${Money.format(net, true)}"; net < 0 -> "owes ${Money.format(-net, true)}"; else -> "all square" },
+            Text(standing(net, m.id == me),
                 style = MaterialTheme.typography.titleSmall, color = when { net > 0 -> c.owed; net < 0 -> c.owe; else -> c.ink2 })
         }
     }
