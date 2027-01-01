@@ -155,7 +155,7 @@ object Updater {
     /** What Android said about the install. */
     fun onStatus(ctx: Context, i: Intent) {
         val r = _state.value?.release ?: Updates.parse(prefs(ctx).getString("release", "")!!, BuildConfig.UPDATE_URL) ?: return
-        when (i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
+        when (val status = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
             PackageInstaller.STATUS_SUCCESS -> {}
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 _state.value = State(r, Step.Ready)
@@ -164,13 +164,20 @@ object Updater {
                 else {
                     // Nobody is looking: drop this try and leave a notification that starts it again in the app.
                     runCatching { ctx.packageManager.packageInstaller.abandonSession(i.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)) }
-                    prefs(ctx).edit().putInt("needsTap", r.versionCode).apply()
-                    tell(ctx, r)
+                    hold(ctx, r)
                 }
             }
-            PackageInstaller.STATUS_FAILURE_ABORTED -> _state.value = State(r, Step.Ready)
-            else -> _state.value = State(r, Step.Failed)
+            // Turned down or stopped in the background, such as on Play Protect's screen: don't put that in front of someone twice.
+            else -> if (!visible) hold(ctx, r)
+                else _state.value = State(r, if (status == PackageInstaller.STATUS_FAILURE_ABORTED) Step.Ready else Step.Failed)
         }
+    }
+
+    /** Stops background tries for this version and leaves it to a tap. */
+    private fun hold(ctx: Context, r: Updates.Release) {
+        _state.value = State(r, Step.Ready)
+        prefs(ctx).edit().putInt("needsTap", r.versionCode).apply()
+        tell(ctx, r)
     }
 
     /** One notification per version, not one per check. */
